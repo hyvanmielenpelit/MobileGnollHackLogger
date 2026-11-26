@@ -111,6 +111,28 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1)
             }));
 
+    options.AddPolicy(MobileGnollHackLogger.Areas.API.GameApiRateLimits.CloudAnonymous, context =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = builder.Configuration.GetValue("GameApiSecurity:CloudAnonymousPerMinute", 120),
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+
+    options.AddPolicy(MobileGnollHackLogger.Areas.API.GameApiRateLimits.ForumPost, context =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                AutoReplenishment = true,
+                PermitLimit = builder.Configuration.GetValue("GameApiSecurity:ForumPostsPerMinute", 30),
+                QueueLimit = 0,
+                Window = TimeSpan.FromMinutes(1)
+            }));
+
     options.AddPolicy(MobileGnollHackLogger.Areas.API.GameApiRateLimits.AccountPages, context =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
@@ -141,6 +163,14 @@ builder.Services.AddRateLimiter(options =>
         await http.Response.WriteAsync("Too many requests. Please wait a minute and try again.", token);
     };
 });
+
+/* Cloud save transfers and replays (per-blob SAS URLs signed with a managed identity), and the Discord relay. The
+   relay's client logs nothing: the factory's default handlers would log every request URI, which holds the webhook token. */
+builder.Services.AddSingleton<MobileGnollHackLogger.Areas.API.ICloudBlobStore, MobileGnollHackLogger.Areas.API.CloudStorageService>();
+builder.Services.AddSingleton<MobileGnollHackLogger.Areas.API.DiscordRelayService>();
+builder.Services.AddHttpClient(MobileGnollHackLogger.Areas.API.DiscordRelayService.HttpClientName,
+        client => client.Timeout = TimeSpan.FromSeconds(120))
+    .RemoveAllLoggers();
 
 // Terms documents are read from the wiki folder named by the WikiPath key.
 builder.Services.Configure<LegalDocumentOptions>(builder.Configuration.GetSection(LegalDocumentOptions.SectionName));
@@ -238,6 +268,10 @@ try
         .EndAllOwnAsync(signInBlockScope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
 }
 catch (Exception ex) { app.Logger.LogWarning(ex, "Ending the website's game sign-in block rows failed."); }
+
+// Built at startup, so a missing cloud storage or Discord setting is logged now rather than at the first request.
+app.Services.GetRequiredService<MobileGnollHackLogger.Areas.API.ICloudBlobStore>();
+app.Services.GetRequiredService<MobileGnollHackLogger.Areas.API.DiscordRelayService>();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

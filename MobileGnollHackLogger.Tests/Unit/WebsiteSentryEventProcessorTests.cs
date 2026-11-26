@@ -71,6 +71,53 @@ public class WebsiteSentryEventProcessorTests
         Assert.Equal("postcode=00100", WebsiteSentryEventProcessor.ScrubText("postcode=00100"));
     }
 
+    [Theory]
+    [InlineData("POST https://discord.com/api/webhooks/123456789/AbCdEf-token_value?thread_id=42",
+        "POST https://discord.com/api/webhooks/123456789/[scrubbed]?thread_id=42")]
+    [InlineData("https://discord.com/api/v10/webhooks/123456789/AbCdEf-token_value",
+        "https://discord.com/api/v10/webhooks/123456789/[scrubbed]")]
+    [InlineData("Sending HTTP request POST https://discordapp.com/api/webhooks/1/t0k3n - x",
+        "Sending HTTP request POST https://discordapp.com/api/webhooks/1/[scrubbed] - x")]
+    public void ScrubText_DiscordWebhookToken_IsScrubbed(string text, string expected)
+    {
+        Assert.Equal(expected, WebsiteSentryEventProcessor.ScrubText(text));
+    }
+
+    [Fact]
+    public void ScrubText_SasSignature_IsScrubbed()
+    {
+        Assert.Equal("PUT https://acct.blob.core.windows.net/savetransfers-1/u/f.ghs?sv=2025-01-05&sr=b&sp=cw&sig=[scrubbed]&se=2026-11-26",
+            WebsiteSentryEventProcessor.ScrubText(
+                "PUT https://acct.blob.core.windows.net/savetransfers-1/u/f.ghs?sv=2025-01-05&sr=b&sp=cw&sig=abc%2Bdef%3D&se=2026-11-26"));
+    }
+
+    [Fact]
+    public void ScrubBreadcrumb_WebhookAndSasUrls_AreScrubbed()
+    {
+        var breadcrumb = new Breadcrumb("POST https://discord.com/api/webhooks/77/secret-webhook-token", "http",
+            new Dictionary<string, string>
+            {
+                ["url"] = "https://acct.blob.core.windows.net/replays/u/r.ghrec?sp=r&sig=secret-signature",
+                ["method"] = "POST"
+            }, "http", BreadcrumbLevel.Info);
+
+        var result = WebsiteSentryEventProcessor.ScrubBreadcrumb(breadcrumb);
+
+        Assert.NotSame(breadcrumb, result);
+        Assert.Equal("POST https://discord.com/api/webhooks/77/[scrubbed]", result.Message);
+        Assert.NotNull(result.Data);
+        Assert.Equal("https://acct.blob.core.windows.net/replays/u/r.ghrec?sp=r&sig=[scrubbed]", result.Data["url"]);
+        Assert.DoesNotContain("secret", result.Message);
+        Assert.DoesNotContain("secret", result.Data["url"]);
+    }
+
+    [Fact]
+    public void ScrubText_AlreadyScrubbedWebhook_IsUnchanged()
+    {
+        const string text = "https://discord.com/api/webhooks/1/[scrubbed]";
+        Assert.Equal(text, WebsiteSentryEventProcessor.ScrubText(text));
+    }
+
     [Fact]
     public void ScrubBreadcrumb_NothingToScrub_ReturnsSameInstance()
     {

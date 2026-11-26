@@ -14,7 +14,7 @@ namespace MobileGnollHackLogger.Tests.Security;
 
 /// <summary>
 /// Every page and game API POST action the host maps, against pinned lists: which pages an anonymous visitor
-/// reaches, which pages demand a token on POST, and which actions are flood-limited. A new endpoint fails these
+/// reaches, which pages demand a token on POST, and which rate-limit policy each action has. A new endpoint fails these
 /// tests until it is placed on a list.
 /// </summary>
 public class EndpointInventoryTests : IClassFixture<EndpointInventoryTests.InventoryFactory>,
@@ -83,15 +83,20 @@ public class EndpointInventoryTests : IClassFixture<EndpointInventoryTests.Inven
     /// <summary>The only page that accepts a POST without an antiforgery token.</summary>
     private const string IgnoresAntiforgeryPage = "/Error";
 
-    /// <summary>Route templates of the game API POST actions, compared case-insensitively.</summary>
-    private static readonly string[] GameApiPostRoutes =
-    [
-        "xlogfile",
-        "bones",
-        "api/SaveFileTracking/create",
-        "api/SaveFileTracking/use",
-        "api/replay",
-    ];
+    /// <summary>Route templates of the game API POST actions, compared case-insensitively, with each one's rate-limit policy.</summary>
+    private static readonly Dictionary<string, string> GameApiPostRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["xlogfile"] = GameApiRateLimits.GameApiFlood,
+        ["bones"] = GameApiRateLimits.GameApiFlood,
+        ["api/SaveFileTracking/create"] = GameApiRateLimits.GameApiFlood,
+        ["api/SaveFileTracking/use"] = GameApiRateLimits.GameApiFlood,
+        ["api/replay"] = GameApiRateLimits.GameApiFlood,
+        ["api/cloud/savetransfer/list"] = GameApiRateLimits.GameApiFlood,
+        ["api/cloud/savetransfer/access"] = GameApiRateLimits.GameApiFlood,
+        ["api/cloud/replay/list"] = GameApiRateLimits.CloudAnonymous,
+        ["api/cloud/replay/access"] = GameApiRateLimits.CloudAnonymous,
+        ["api/forumpost"] = GameApiRateLimits.ForumPost,
+    };
 
     private readonly InventoryFactory _factory;
     private readonly PostFloodFactory _floodFactory;
@@ -118,7 +123,7 @@ public class EndpointInventoryTests : IClassFixture<EndpointInventoryTests.Inven
         }
     }
 
-    /// <summary>The website with two game API POSTs per address a minute.</summary>
+    /// <summary>The website with two game API POSTs per address a minute, under every per-IP policy.</summary>
     public class PostFloodFactory : WebsiteWebApplicationFactory
     {
         protected override IDictionary<string, string?> Settings
@@ -127,6 +132,8 @@ public class EndpointInventoryTests : IClassFixture<EndpointInventoryTests.Inven
             {
                 var settings = base.Settings;
                 settings["GameApiSecurity:FloodRequestsPerMinute"] = "2";
+                settings["GameApiSecurity:CloudAnonymousPerMinute"] = "2";
+                settings["GameApiSecurity:ForumPostsPerMinute"] = "2";
                 return settings;
             }
         }
@@ -218,7 +225,7 @@ public class EndpointInventoryTests : IClassFixture<EndpointInventoryTests.Inven
     }
 
     [Fact]
-    public async Task GameApiPosts_EveryPostAction_IsFloodLimited()
+    public async Task GameApiPosts_EveryPostAction_IsRateLimited()
     {
         var postEndpoints = _floodFactory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
@@ -226,14 +233,14 @@ public class EndpointInventoryTests : IClassFixture<EndpointInventoryTests.Inven
                 && e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains(HttpMethods.Post, StringComparer.OrdinalIgnoreCase) == true)
             .ToList();
 
-        Assert.Equal(Sorted(GameApiPostRoutes.Select(r => r.ToLowerInvariant())),
+        Assert.Equal(Sorted(GameApiPostRoutes.Keys.Select(r => r.ToLowerInvariant())),
             Sorted(postEndpoints.Select(e => (e.RoutePattern.RawText ?? "").ToLowerInvariant())));
 
         using var client = _floodFactory.CreateGameClient();
         foreach (var endpoint in postEndpoints)
         {
             string route = endpoint.RoutePattern.RawText!;
-            Assert.Equal(GameApiRateLimits.GameApiFlood, endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName);
+            Assert.Equal(GameApiPostRoutes[route], endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName);
 
             string ip = BrowserSession.NextIp(0x12);
             for (int i = 0; i < 2; i++)

@@ -17,7 +17,9 @@ namespace MobileGnollHackLogger.Data
         Other = 0,
         GameLog = 1,
         Bones = 2,
-        SaveFileTracking = 3
+        SaveFileTracking = 3,
+        CloudStorage = 4,
+        ForumPost = 5
     }
 
     public enum RequestLogSubType : int

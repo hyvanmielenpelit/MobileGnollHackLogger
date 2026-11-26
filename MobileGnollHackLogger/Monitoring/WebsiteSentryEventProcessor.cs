@@ -23,7 +23,7 @@ namespace MobileGnollHackLogger.Monitoring
         private static readonly string[] ScrubbedQueryKeys =
         {
             "token", "key", "apiKey", "api_key", "password", "code", "secret", "access_token",
-            "email", "userId"
+            "email", "userId", "sig"
         };
 
         private const string Scrubbed = "[scrubbed]";
@@ -34,6 +34,12 @@ namespace MobileGnollHackLogger.Monitoring
            must follow '?' or '&', so "postcode=" does not match "code". */
         private static readonly Regex ScrubbedQueryParameterInText = new Regex(
             @"(?<prefix>[?&])(?<name>" + string.Join("|", ScrubbedQueryKeys.Select(Regex.Escape)) + @")=[^&#\s]*",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        /* The token of a Discord webhook URL, /api/webhooks/<id>/<token>, optionally versioned as /api/v10/webhooks/.
+           The id stays, so an event still says which webhook it was. */
+        private static readonly Regex DiscordWebhookTokenInText = new Regex(
+            @"(?<prefix>/api/(?:v\d+/)?webhooks/[^/\s?#]+/)[^/\s?#&]+",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
         public WebsiteSentryEventProcessor(IHttpContextAccessor httpContextAccessor)
@@ -178,13 +184,14 @@ namespace MobileGnollHackLogger.Monitoring
             return new Breadcrumb(message ?? string.Empty, breadcrumb.Type ?? string.Empty, data, breadcrumb.Category, breadcrumb.Level);
         }
 
-        /// <summary>Blanks sensitive query values wherever they appear in free text.</summary>
+        /// <summary>Blanks sensitive query values and Discord webhook tokens wherever they appear in free text.</summary>
         internal static string? ScrubText(string? text)
         {
             if (string.IsNullOrEmpty(text))
                 return text;
 
-            return ScrubbedQueryParameterInText.Replace(text, m => m.Groups["prefix"].Value + m.Groups["name"].Value + "=" + Scrubbed);
+            string scrubbed = ScrubbedQueryParameterInText.Replace(text, m => m.Groups["prefix"].Value + m.Groups["name"].Value + "=" + Scrubbed);
+            return DiscordWebhookTokenInText.Replace(scrubbed, m => m.Groups["prefix"].Value + Scrubbed);
         }
 
         /// <summary>Blanks the value of every sensitive parameter, keeping the shape of the query.</summary>

@@ -50,8 +50,7 @@ namespace MobileGnollHackLogger.Areas.API
         {
             string? ip = http.Connection.RemoteIpAddress?.ToString();
 
-            bool tokenMatches = string.Equals(_configuration["AntiForgeryToken"], antiForgeryToken, StringComparison.Ordinal)
-                && !string.IsNullOrEmpty(antiForgeryToken);
+            bool tokenMatches = AntiForgeryTokenMatches(antiForgeryToken);
             dbLogger.AntiForgeryTokenMatched = tokenMatches;
             if (!tokenMatches)
             {
@@ -123,9 +122,21 @@ namespace MobileGnollHackLogger.Areas.API
             return new GameApiAuthResult { Succeeded = true, User = user };
         }
 
+        /// <summary>
+        /// Whether <paramref name="token"/> is the configured anti-forgery token. The token is an app identifier that
+        /// turns away generic scanners, not a secret: it ships in every client.
+        /// </summary>
+        public bool AntiForgeryTokenMatches(string? token) =>
+            !string.IsNullOrEmpty(token)
+            && string.Equals(_configuration["AntiForgeryToken"], token, StringComparison.Ordinal);
+
         /// <summary>The 403 a request gets when the endpoint has nothing to do after a successful sign-in.</summary>
         public static IActionResult SignInFailedResponse(HttpContext http) =>
             ToResult(http, GameApiSignInResponses.For(GameApiSignInOutcome.Failed));
+
+        /// <summary>The 401 of a token-only endpoint whose anti-forgery token does not match.</summary>
+        public static IActionResult AntiForgeryMismatchResponse(HttpContext http) =>
+            ToResult(http, GameApiSignInResponses.For(GameApiSignInOutcome.AntiForgeryMismatch));
 
         private async Task<GameApiAuthResult> FailedPasswordAsync(HttpContext http, DbLogger dbLogger, string userName, string? userId,
             string? ip, string route)
