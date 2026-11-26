@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.4.9",
+    "date": "2026-11-26T18:22:10Z",
+    "summary": "A small release that brings another new AI model to the chat.",
+    "changes": [
+      {
+        "type": "feature",
+        "text": "Added support for a new model: Gemini 4 Neon."
+      }
+    ]
+  },
+  {
     "version": "1.4.8",
     "date": "2026-11-19T14:00:32Z",
     "summary": "A release that makes replies easier to read and reuse, with copy buttons on code and quotes, a refreshed text font and a choice of how heavy bold text looks. It also adds two new OpenAI models and OpenAI's fastest processing option.",
