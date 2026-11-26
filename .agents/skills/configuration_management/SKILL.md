@@ -1,6 +1,6 @@
 ---
 name: configuration_management
-description: Guidelines for managing configuration settings between appsettings.json and User Secrets in MobileGnollHackLogger and Overseer projects, including handling missing settings via ConfigHealthService, AdminAlertService, and admin-alerts component.
+description: Guidelines for managing configuration settings between appsettings.json and User Secrets in MobileGnollHackLogger and Overseer projects, including handling missing settings via ConfigHealthService, AdminAlertService, and admin-alerts component, and the rule that a deployment never carries appsettings.json or web.config to a server, so a new or changed setting reaches a server only by hand.
 ---
 
 # Configuration Management Rules
@@ -15,6 +15,23 @@ In the MobileGnollHackLogger, Overseer, and Overseer.Tests projects, configurati
    - Check `string.IsNullOrWhiteSpace(value)`.
    - Log a warning with `_logger.LogWarning(...)` and exit/no-op gracefully without crashing or throwing.
    - Register a missing configuration alert in `ConfigHealthService`.
+
+## Deployed Servers Keep Their Own `appsettings.json` and `web.config`
+
+The developer **never deploys `appsettings.json` or `web.config`**, for any site: production, test, the
+website or Overseer. Each server keeps its own copies of both files, edited by hand, holding that host's
+values, its secrets included. A publish leaves them as they are.
+
+- **Do not warn that a deployment will overwrite a server's `appsettings.json` or `web.config`**, and do
+  not propose moving host values out of them for that reason. Values in a server's own `appsettings.json`
+  are host settings; rule 1 covers the repository's committed file.
+- **A change to either file in the repository does not reach any server on its own.** A new key, a changed
+  default or a new `web.config` element (a request size limit, a header, a handler) has to be added by hand
+  to each server's copy. A plan or runbook that adds or changes one lists that as a developer step, per
+  site, with the exact key and value.
+- **Code must still run against a server file that lacks a new key.** Read it with a default
+  (`configuration.GetValue("Section:Key", default)`) or with the missing-setting handling above, never with
+  an assumption that the repository's `appsettings.json` is what the server loads.
 
 ## Missing Configuration Handling & Admin Alerts
 
