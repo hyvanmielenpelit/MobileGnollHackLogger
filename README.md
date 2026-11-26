@@ -1,7 +1,7 @@
 # GnollHack Account Server Software
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com/)
 [![Angular](https://img.shields.io/badge/Angular-22-DD0031)](https://angular.io/)
 
 This repository contains the server-side software that powers the online services for [GnollHack](https://github.com/hyvanmielenpelit/GnollHack), a graphical roguelike game derived from NetHack. It provides three things: the **account and score services** the game clients connect to (account management, score tracking, game log recording and bones file sharing), **Gnoll Overseer**, an AI-powered assistant for players, and **GnollBench**, the AI benchmark that evaluates the models behind Overseer.
