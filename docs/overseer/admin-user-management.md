@@ -464,7 +464,8 @@ open chat connection, which ends no later than its first hub call once that inte
 
 ### 7.2 GnollHack: game APIs and `/api/session/create`
 
-The game APIs (`/xlogfile`, `/bones`, `/api/savefiletracking/*`, `/api/replay`, through
+The game APIs (`/xlogfile`, `/bones`, `/api/savefiletracking/*`, `/api/replay`,
+`/api/cloud/savetransfer/*` and a replay upload through `/api/cloud/replay/access`, all through
 `GameApiAuthenticator`) and Overseer's `/api/session/create`, which GnollHack's Overseer page calls with
 the same stored credentials, check the password on every request with
 `CheckPasswordSignInAsync(..., lockoutOnFailure: false)`. **They never count toward Identity lockout**,

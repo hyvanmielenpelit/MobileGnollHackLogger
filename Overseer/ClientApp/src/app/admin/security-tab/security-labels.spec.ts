@@ -36,6 +36,8 @@ const EXPECTED_CODE_LABELS: Readonly<Record<string, Readonly<Record<string, stri
     TunnelRateLimit: 'Overseer error reports, per user',
     GameApiFlood: 'Game API requests, per IP address',
     AccountPages: 'Website account pages, per IP address',
+    CloudAnonymous: 'Replay browsing and grants, per IP address',
+    ForumPost: 'Discord relay posts, per IP address',
     'game-api-signin': 'Game sign-in throttle, game APIs',
     'session-create': 'Game sign-in throttle, GnollHack sign-in to Overseer',
     'session-create-turn': 'First chat turn from GnollHack, per user',
@@ -96,6 +98,9 @@ describe('security-labels', () => {
       expect(securityCodeLabel('LoginFailed', 'game-api:xlogfile')).toBe('Game API, finished-game record upload');
       expect(securityCodeLabel('LoginFailed', 'game-api:replay')).toBe('Game API, replay upload');
       expect(securityCodeLabel('LoginFailed', 'game-api:savefiletracking')).toBe('Game API, save file tracking');
+      expect(securityCodeLabel('LoginFailed', 'game-api:cloud-savetransfer-list')).toBe('Game API, cloud save transfer listing');
+      expect(securityCodeLabel('LoginFailed', 'game-api:cloud-savetransfer-access')).toBe('Game API, cloud save transfer access');
+      expect(securityCodeLabel('LoginFailed', 'game-api:cloud-replay-access')).toBe('Game API, cloud replay upload');
       expect(securityCodeLabel('LoginFailed', 'game-api:new_route')).toBe('Game API, new route');
     });
 

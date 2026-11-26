@@ -35,6 +35,8 @@ export const SECURITY_CODE_LABELS: ReadonlyMap<string, ReadonlyMap<string, strin
     ['TunnelRateLimit', 'Overseer error reports, per user'],
     ['GameApiFlood', 'Game API requests, per IP address'],
     ['AccountPages', 'Website account pages, per IP address'],
+    ['CloudAnonymous', 'Replay browsing and grants, per IP address'],
+    ['ForumPost', 'Discord relay posts, per IP address'],
     ['game-api-signin', 'Game sign-in throttle, game APIs'],
     ['session-create', 'Game sign-in throttle, GnollHack sign-in to Overseer'],
     ['session-create-turn', 'First chat turn from GnollHack, per user'],
@@ -83,7 +85,10 @@ const GAME_API_ROUTE_LABELS: ReadonlyMap<string, string> = new Map([
   ['bones', 'bones upload'],
   ['xlogfile', 'finished-game record upload'],
   ['replay', 'replay upload'],
-  ['savefiletracking', 'save file tracking']
+  ['savefiletracking', 'save file tracking'],
+  ['cloud-savetransfer-list', 'cloud save transfer listing'],
+  ['cloud-savetransfer-access', 'cloud save transfer access'],
+  ['cloud-replay-access', 'cloud replay upload']
 ]);
 
 /** True for the provider kinds, whose code is the provider's own and is shown as received under *Provider code*. */

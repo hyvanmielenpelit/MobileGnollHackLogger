@@ -571,7 +571,10 @@ derived. The labels live in `Overseer/ClientApp/src/app/admin/security-tab/secur
 ## 8. Game API sign-in hardening
 
 The GnollHack game APIs (`POST /xlogfile`, `POST /bones`, `POST /api/savefiletracking/create` and `/use`,
-`POST /api/replay`) check a user name and password on every request. The clients in the wild stop
+`POST /api/replay`, `POST /api/cloud/savetransfer/list` and `/access`, and `POST /api/cloud/replay/access`
+with `Access=write`) check a user name and password on every request. `api/cloud/replay/list`, a replay
+`read` and `api/forumpost` take the anti-forgery token only and sign no one in (see
+[`../website-cloud-storage.md`](../website-cloud-storage.md)). The clients in the wild stop
 retrying only on **403**; every other status and every timeout is retried by the main-menu timer every
 two seconds without backoff. So every refusal a player can trigger is a 403:
 
@@ -622,13 +625,17 @@ table knows names its account. `ReplayController` is not implemented after sign-
 answers a correct password with the same 403. Details and the full response tables are in
 [`admin-user-management.md`](admin-user-management.md) § 7.
 
-The website's rate limiter has two policies per remote IP: `GameApiFlood`
-(`GameApiSecurity:FloodRequestsPerMinute`, 600 — far above one client's worst loop) on the five POST
-actions, and `AccountPages` (`GameApiSecurity:AccountPagePermitsPerMinute`, 20) on `Login`,
-`LoginWith2fa`, `LoginWithRecoveryCode`, `Register`, `ForgotPassword`, `ResendEmailConfirmation` and
-`ResetPassword`. A rejection is a 429 with `Retry-After`, a plain-text body (never empty — the bones
-client reads the media type) and a `RateLimitRejected` event. The thresholds are in the website's
-`GameApiSecurity` section.
+The website's rate limiter has four policies per remote IP: `GameApiFlood`
+(`GameApiSecurity:FloodRequestsPerMinute`, 600 — far above one client's worst loop) on the seven game API
+POST actions that sign in (the five above and the two `api/cloud/savetransfer` actions); `CloudAnonymous`
+(`GameApiSecurity:CloudAnonymousPerMinute`, 120) on `api/cloud/replay/list` and `/access`; `ForumPost`
+(`GameApiSecurity:ForumPostsPerMinute`, 30) on `api/forumpost`; and `AccountPages`
+(`GameApiSecurity:AccountPagePermitsPerMinute`, 20) on `Login`, `LoginWith2fa`, `LoginWithRecoveryCode`,
+`Register`, `ForgotPassword`, `ResendEmailConfirmation` and `ResetPassword`. A rejection is a 429 with
+`Retry-After`, a plain-text body (never empty — the bones client reads the media type) and a
+`RateLimitRejected` event. The Discord relay also caps each kind of post across all callers
+(`GameApiSecurity:ForumPostsGlobalPerMinute`, 120); that refusal is a 429 without a `RateLimitRejected`
+event. The thresholds are in the website's `GameApiSecurity` section.
 
 **The antiforgery secret is no longer stored in `RequestLogs`.** Every request row used to store the
 client's token in `RequestAntiForgeryToken` — on a valid request, the server's secret. `DbLogger` now
