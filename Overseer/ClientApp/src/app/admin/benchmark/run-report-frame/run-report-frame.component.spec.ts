@@ -169,7 +169,8 @@ describe('RunReportFrameComponent in single layout', () => {
       fixture.componentInstance.width = width;
       fixture.detectChanges();
 
-      expect(getComputedStyle(q('.rrf-header')).alignItems, `${width}`).toBe('flex-start');
+      // Chromium 159 and later report a computed flex-start as flow-start.
+      expect(['flex-start', 'flow-start'], `${width}`).toContain(getComputedStyle(q('.rrf-header')).alignItems);
     }
   });
 

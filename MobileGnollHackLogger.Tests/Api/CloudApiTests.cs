@@ -181,8 +181,7 @@ public class CloudApiTests : IClassFixture<CloudApiTests.CloudFactory>
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        var created = Assert.Single(_factory.Store.CreatedContainers, c => c.Container == container);
-        Assert.Equal(userName, created.UserName);
+        Assert.Single(_factory.Store.CreatedContainers, c => c == container);
 
         var grant = Assert.Single(_factory.Store.Grants, g => g.Container == container && g.Access == CloudAccess.Write);
         Assert.Equal([userName + "/Hero Folder/Save.GHS", userName + "/Hero Folder/manifest.json"], grant.BlobNames);
@@ -321,7 +320,7 @@ public class CloudApiTests : IClassFixture<CloudApiTests.CloudFactory>
         }
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         Assert.False(_factory.Store.HasContainer("replays-" + version));
-        Assert.DoesNotContain(_factory.Store.CreatedContainers, c => c.Container == "replays-" + version);
+        Assert.DoesNotContain("replays-" + version, _factory.Store.CreatedContainers);
     }
 
     [Fact]

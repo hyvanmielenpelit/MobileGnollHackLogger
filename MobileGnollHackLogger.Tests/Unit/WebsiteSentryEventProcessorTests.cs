@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using MobileGnollHackLogger.Areas.API;
 using MobileGnollHackLogger.Monitoring;
 using Sentry;
 
@@ -116,6 +117,71 @@ public class WebsiteSentryEventProcessorTests
     {
         const string text = "https://discord.com/api/webhooks/1/[scrubbed]";
         Assert.Equal(text, WebsiteSentryEventProcessor.ScrubText(text));
+    }
+
+    [Fact]
+    public void ShouldSendLog_AllowlistedCategory_CleanMessage_IsSent()
+    {
+        Assert.True(WebsiteSentryEventProcessor.ShouldSendLog(typeof(CloudStorageService).FullName,
+            "Created cloud container replays-1.", Parameters(("Container", "replays-1"))));
+    }
+
+    [Fact]
+    public void ShouldSendLog_OtherCategory_IsDropped()
+    {
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog("Microsoft.AspNetCore.Hosting.Diagnostics",
+            "Request finished in 12 ms.", Parameters()));
+    }
+
+    [Fact]
+    public void ShouldSendLog_NoCategory_IsDropped()
+    {
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog(null, "Created cloud container replays-1.", Parameters()));
+    }
+
+    [Fact]
+    public void ShouldSendLog_CategoryIsMatchedExactly()
+    {
+        string category = typeof(CloudStorageService).FullName!;
+
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog(category + "Extra", "Created cloud container replays-1.", Parameters()));
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog(category.ToUpperInvariant(), "Created cloud container replays-1.", Parameters()));
+    }
+
+    [Fact]
+    public void ShouldSendLog_MessageWithScrubbedQueryValue_IsDropped()
+    {
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog(typeof(CloudController).FullName,
+            "Granted https://acct.blob.core.windows.net/replays-1/u/r.ghrec?sp=r&sig=abc", Parameters()));
+    }
+
+    [Fact]
+    public void ShouldSendLog_MessageWithDiscordWebhookPath_IsDropped()
+    {
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog(typeof(DiscordRelayService).FullName,
+            "Posting to https://discord.com/api/webhooks/123/abc failed.", Parameters()));
+    }
+
+    [Fact]
+    public void ShouldSendLog_StringParameterNeedingScrubbing_IsDropped()
+    {
+        Assert.False(WebsiteSentryEventProcessor.ShouldSendLog(typeof(CloudController).FullName,
+            "A storage request failed.", Parameters(("Url", "https://localhost/callback?state=1&code=x"))));
+    }
+
+    [Fact]
+    public void ShouldSendLog_NonStringParameters_AreIgnored()
+    {
+        Assert.True(WebsiteSentryEventProcessor.ShouldSendLog(typeof(DiscordRelayService).FullName,
+            "Posted 3 files.", Parameters(("Count", 3))));
+    }
+
+    [Fact]
+    public void SentryLogCategories_NameTheThreeGameApiTypes()
+    {
+        Assert.Equal(
+            [typeof(CloudStorageService).FullName!, typeof(CloudController).FullName!, typeof(DiscordRelayService).FullName!],
+            WebsiteSentryEventProcessor.SentryLogCategories);
     }
 
     [Fact]
@@ -325,6 +391,9 @@ public class WebsiteSentryEventProcessorTests
         Logger = logger,
         Level = SentryLevel.Error
     };
+
+    private static IEnumerable<KeyValuePair<string, object>> Parameters(params (string Name, object Value)[] parameters) =>
+        parameters.Select(p => new KeyValuePair<string, object>(p.Name, p.Value)).ToList();
 
     private static Exception AbortException(string kind) => kind switch
     {

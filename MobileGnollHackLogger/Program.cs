@@ -251,6 +251,10 @@ builder.WebHost.UseSentry(options =>
     options.MaxRequestBodySize = Sentry.Extensibility.RequestSize.None;
 
     options.SetBeforeBreadcrumb(MobileGnollHackLogger.Monitoring.WebsiteSentryEventProcessor.ScrubBreadcrumb);
+
+    // Sentry Logs: only the categories WebsiteSentryEventProcessor.SentryLogCategories names.
+    options.EnableLogs = true;
+    options.SetBeforeSendLog(MobileGnollHackLogger.Monitoring.WebsiteSentryEventProcessor.FilterLog);
 });
 
 var app = builder.Build();

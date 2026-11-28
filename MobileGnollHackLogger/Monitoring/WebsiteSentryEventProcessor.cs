@@ -42,6 +42,16 @@ namespace MobileGnollHackLogger.Monitoring
             @"(?<prefix>/api/(?:v\d+/)?webhooks/[^/\s?#]+/)[^/\s?#&]+",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+        /* The ILogger categories whose entries are sent to Sentry Logs. A category is its type's full name. */
+        internal static readonly string[] SentryLogCategories =
+        {
+            typeof(Areas.API.CloudStorageService).FullName!,
+            typeof(Areas.API.CloudController).FullName!,
+            typeof(Areas.API.DiscordRelayService).FullName!
+        };
+
+        private const string LogCategoryAttribute = "category.name";
+
         public WebsiteSentryEventProcessor(IHttpContextAccessor httpContextAccessor)
         {
             _httpContextAccessor = httpContextAccessor;
@@ -182,6 +192,33 @@ namespace MobileGnollHackLogger.Monitoring
             /* The constructor taking a timestamp is internal; this one stamps the current time,
                which is when the SDK hands a new breadcrumb to the callback. */
             return new Breadcrumb(message ?? string.Empty, breadcrumb.Type ?? string.Empty, data, breadcrumb.Category, breadcrumb.Level);
+        }
+
+        /// <summary>
+        /// Registered with <c>SetBeforeSendLog</c>. Sends a log entry only from <see cref="SentryLogCategories"/>, and drops
+        /// one whose text <see cref="ScrubText"/> would change, because a <see cref="SentryLog"/>'s message cannot be replaced.
+        /// </summary>
+        public static SentryLog? FilterLog(SentryLog log)
+        {
+            log.TryGetAttribute(LogCategoryAttribute, out object? category);
+            return ShouldSendLog(category as string, log.Message, log.Parameters) ? log : null;
+        }
+
+        internal static bool ShouldSendLog(string? category, string? message, IEnumerable<KeyValuePair<string, object>> parameters)
+        {
+            if (category == null || !SentryLogCategories.Contains(category, StringComparer.Ordinal))
+                return false;
+
+            if (!string.Equals(ScrubText(message), message, StringComparison.Ordinal))
+                return false;
+
+            foreach (var (_, value) in parameters)
+            {
+                if (value is string text && !string.Equals(ScrubText(text), text, StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
         }
 
         /// <summary>Blanks sensitive query values and Discord webhook tokens wherever they appear in free text.</summary>

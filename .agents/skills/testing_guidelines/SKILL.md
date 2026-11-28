@@ -131,18 +131,19 @@ native pair differs by the word `not`.
 > repository is leaving xunit. `--filter "Category!=UsesExternalApi"` still works today, so an
 > older plan or commit carrying it is not broken — just not the documented form.
 
-### Package hygiene: three VSTest-era references that do nothing
+### Package hygiene: VSTest-era references, two kept and one removed
 
 `Overseer.Tests` is an MTP application because **`xunit.v3` makes it one** — `xunit.v3` 4.0.0 pulls
 `xunit.v3.core.mtp-v2`, whose dependencies include `Microsoft.Testing.Platform` and
 `Microsoft.Testing.Platform.MSBuild`. Nothing else in the project supplies that. Three references
-are therefore VSTest-era leftovers rather than load-bearing parts of the test setup:
+were therefore VSTest-era leftovers rather than load-bearing parts of the test setup. Two remain,
+kept for Visual Studio Test Explorer (below); one was removed:
 
 | Package | What it is | Status |
 |---|---|---|
-| `Microsoft.NET.Test.Sdk` 18.10.0 | pulls `Microsoft.TestPlatform.TestHost` and `ObjectModel` — the VSTest host | not used by the CLI path |
-| `xunit.runner.visualstudio` 4.0.0 | the VSTest adapter | not used by the CLI path |
-| `coverlet.collector` 10.0.1 | a VSTest data collector | referenced in no doc, script or workflow — default-template residue |
+| `Microsoft.NET.Test.Sdk` 18.10.0 | pulls `Microsoft.TestPlatform.TestHost` and `ObjectModel` — the VSTest host | not used by the CLI path; kept |
+| `xunit.runner.visualstudio` 4.0.0 | the VSTest adapter | not used by the CLI path; kept |
+| `coverlet.collector` 10.0.1 | a VSTest data collector | referenced in no doc, script or workflow — default-template residue; **removed on 2026-11-28**. `MobileGnollHackLogger.Tests` never had it |
 
 **Verified on 2026-09-09:** with all three removed, `dotnet test Overseer.Tests
 --filter-not-trait "Category=UsesExternalApi"` ran **1478 passed, 0 failed**. They were then

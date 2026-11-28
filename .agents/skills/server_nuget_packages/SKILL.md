@@ -1,6 +1,6 @@
 ---
 name: server_nuget_packages
-description: Guidelines for managing NuGet package references in the .NET projects of this repository (GnollHackServer.Data, MobileGnollHackLogger, Overseer, Overseer.Tests). Covers where the shared packages are declared, how to trace and fix a NuGet vulnerability warning (NU1901-NU1904) that a transitive dependency causes, and the deliberate direct reference to System.Security.Cryptography.Pkcs that overrides the vulnerable version Microsoft.Data.SqlClient brings in. Read before adding, upgrading, removing or questioning a PackageReference, and whenever a build reports a NuGet audit warning.
+description: Guidelines for managing NuGet package references in the .NET projects of this repository (GnollHackServer.Data, MobileGnollHackLogger, Overseer, Overseer.Tests, MobileGnollHackLogger.Tests). Covers where the shared packages are declared, how to trace and fix a NuGet vulnerability warning (NU1901-NU1904) that a transitive dependency causes, how a deliberate direct reference overrides a vulnerable transitive version, the record of the System.Security.Cryptography.Pkcs pin that was removed and when to restore it, and the references that were removed as unused. Read before adding, upgrading, removing, restoring or questioning a PackageReference, and whenever a build reports a NuGet audit warning.
 ---
 
 # NuGet Packages in the .NET Projects
@@ -31,6 +31,10 @@ project, so a package it references, directly or transitively, reaches all five.
   (`using Microsoft.CodeAnalysis…`, `using Microsoft.Build…`) compile. Remove a reference that
   scaffolding added, together with any such `using`, unless the package then resolves without
   warnings.
+- **Removed as unused** (2026-11-28): `NuGet.Packaging` and `NuGet.Protocol` and
+  `Microsoft.AspNetCore.Components.QuickGrid.EntityFrameworkAdapter` (website), `Newtonsoft.Json`
+  (data) and `coverlet.collector` (Overseer tests). Nothing in the repository used them. Do not
+  restore one without a use for it.
 
 ## The .NET SDK Pin
 
@@ -88,9 +92,9 @@ Then open the advisory it links (`https://github.com/advisories/GHSA-...`) and r
 
 Direct references that exist only to override a transitive version. Each one can be removed
 again once the package that pulls in the vulnerable version depends on a patched one itself;
-check that with step 1 above before removing.
+check that with step 1 above before removing. None at present.
 
-### `System.Security.Cryptography.Pkcs` in `GnollHackServer.Data`
+### `System.Security.Cryptography.Pkcs` in `GnollHackServer.Data` (removed)
 
 - **Why it exists.** `Microsoft.EntityFrameworkCore.SqlServer` depends on
   `Microsoft.Data.SqlClient`, whose `net9.0` dependency group (the one a `net10.0` or `net11.0` project
@@ -112,7 +116,10 @@ check that with step 1 above before removing.
   `net9.0`. The direct reference therefore no longer decides whether the build is clean. It was
   kept and moved to `11.0.0` with the framework upgrade, so the package tracks the framework line
   like the rest of the set.
-- **When to remove it.** It can be removed now. Remove the reference, rebuild the solution, and
-  confirm with `dotnet nuget why` that the resolved Pkcs version is at or above the first patched
-  version of its major line and that no `NU1902` or `NU1903` warning returns. While it stays, move
-  it along with the framework patch version when the `11.0.x` set is upgraded.
+- **Removed** (2026-11-28). The reference and its comment were deleted from
+  `GnollHackServer.Data.csproj` after `dotnet nuget why` showed a patched version (EF Core's own
+  `10.0.x` floor) resolving without it and the solution still built with zero warnings. Nothing
+  changes at run time: `System.Security.Cryptography.Pkcs.dll` is part of the ASP.NET Core shared
+  framework, which every project references, and the hosts load the framework's copy. **If `NU1902`
+  or `NU1903` returns for this package, add the reference back as it was**, with its comment, at
+  the patched version the advisory names.

@@ -1,6 +1,6 @@
 ---
 name: sentry_logging_architecture
-description: Documentation of the Sentry crash logging architecture for the Overseer project, including the tunnel endpoint, authentication filtering, AI provider error suppression, and source map exclusion logic. Also covers the website's (MobileGnollHackLogger) backend-only Sentry setup and its WebsiteSentryEventProcessor.
+description: Documentation of the Sentry crash logging architecture for the Overseer project, including the tunnel endpoint, authentication filtering, AI provider error suppression, and source map exclusion logic. Also covers the website's (MobileGnollHackLogger) backend-only Sentry setup, its WebsiteSentryEventProcessor, and the category allowlist that decides which ILogger entries the website sends to Sentry Logs.
 ---
 
 # Sentry Logging Architecture for Overseer
@@ -135,3 +135,6 @@ The website reports **backend errors only** — no browser SDK, no tunnel, no so
 - **Duplicates**: for a database failure the event in Sentry is EF Core's "Failed executing DbCommand" log entry; the controller's capture of the same exception is dropped by the SDK's duplicate detection. That is expected, not a missing capture.
 - `UseSentry` pins `SendDefaultPii = false` and `MaxRequestBodySize = RequestSize.None`: the game API form body carries the player's password. Both hosts reference the same `Sentry.AspNetCore` version (read it from the `.csproj` files) and move together.
 - `GET /dev/sentry-test` (and `?throw=true`) exists only in Development, for checking the DSN and the scrubbing.
+- **Sentry Logs come only from an allowlist.** `EnableLogs` is on, and `SetBeforeSendLog(WebsiteSentryEventProcessor.FilterLog)` sends an `ILogger` entry only when its category is in `WebsiteSentryEventProcessor.SentryLogCategories` (today `CloudStorageService`, `CloudController` and `DiscordRelayService`, by full type name). Never widen it to a level or a namespace: the Identity pages and `GnollHackServer.Data` log user IDs at Warning. Every template parameter of an allowlisted class is sent, so never put a user name or ID in one.
+- **A log entry is dropped, never scrubbed.** A `SentryLog`'s message and parameters cannot be rewritten in the callback, so an entry whose text `ScrubText` would change is not sent at all.
+- **An operational event is an `ILogger` entry in an allowlisted category, never a `SentrySdk.CaptureMessage`.** A capture opens an issue, and issues are for unexpected bugs (§ 1). ACCOUNT-8 was a capture per created container; a capture that is kept, such as the container-cap refusal, has a fixed message and puts its values in tags and extras.

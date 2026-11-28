@@ -19,8 +19,8 @@ public sealed class FakeCloudBlobStore : ICloudBlobStore
 
     public int MaxContainersPerArea { get; set; } = 32;
 
-    /// <summary>Every container the server created, with the account name it gave.</summary>
-    public ConcurrentQueue<(string Container, string UserName)> CreatedContainers { get; } = new();
+    /// <summary>Every container the server created.</summary>
+    public ConcurrentQueue<string> CreatedContainers { get; } = new();
 
     /// <summary>Every grant: the container, the blob names and the access.</summary>
     public ConcurrentQueue<(string Container, IReadOnlyList<string> BlobNames, CloudAccess Access)> Grants { get; } = new();
@@ -39,7 +39,7 @@ public sealed class FakeCloudBlobStore : ICloudBlobStore
     public Task<bool> ContainerExistsAsync(CloudArea area, uint versionCompat, CancellationToken ct = default) =>
         Task.FromResult(_containers.ContainsKey(CloudPathRules.ContainerName(area, versionCompat)));
 
-    public Task<CreateOutcome> EnsureContainerAsync(CloudArea area, uint versionCompat, string userName, CancellationToken ct = default)
+    public Task<CreateOutcome> EnsureContainerAsync(CloudArea area, uint versionCompat, CancellationToken ct = default)
     {
         lock (_containers)
         {
@@ -53,7 +53,7 @@ public sealed class FakeCloudBlobStore : ICloudBlobStore
                 return Task.FromResult(CreateOutcome.CapReached);
             }
             _containers[name] = new ConcurrentBag<CloudBlobItem>();
-            CreatedContainers.Enqueue((name, userName));
+            CreatedContainers.Enqueue(name);
             return Task.FromResult(CreateOutcome.Created);
         }
     }

@@ -62,8 +62,8 @@ namespace MobileGnollHackLogger.Areas.API
 
         Task<bool> ContainerExistsAsync(CloudArea area, uint versionCompat, CancellationToken ct = default);
 
-        /// <summary>Creates the container unless it exists or the area is at its cap; <paramref name="userName"/> is logged.</summary>
-        Task<CreateOutcome> EnsureContainerAsync(CloudArea area, uint versionCompat, string userName, CancellationToken ct = default);
+        /// <summary>Creates the container unless it exists or the area is at its cap.</summary>
+        Task<CreateOutcome> EnsureContainerAsync(CloudArea area, uint versionCompat, CancellationToken ct = default);
 
         /// <summary>At most <paramref name="max"/> blobs under <paramref name="prefix"/>, every level, with whether more exist.</summary>
         Task<CloudFlatListing> ListFlatAsync(string container, string prefix, int max, CancellationToken ct = default);

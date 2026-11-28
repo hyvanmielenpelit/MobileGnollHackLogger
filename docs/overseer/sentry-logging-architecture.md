@@ -63,6 +63,11 @@ A core rule of Overseer's logging architecture is the strict separation between 
 
 Both are already the defaults of the `Sentry.AspNetCore` version pinned in `Overseer/Overseer.csproj` — read the version from that file, never from a document, because a number written down here drifts silently. They are set anyway so that an SDK upgrade, or an option set from configuration elsewhere, cannot widen the reported surface without this file changing. The pinning is bookkeeping; the substantive protection is the scrubbing in §2 item 4.
 
+Two properties of the SDK 7 line matter here:
+
+- **`Logging:Sentry` may hold only log levels.** A `Logging` → `Sentry` section in a server's configuration may contain `MinimumEventLevel`, `MinimumBreadcrumbLevel` and `LogLevel` rules and nothing else. Any other key, such as a `Dsn`, makes Overseer fail at startup. SDK options belong in a top-level `Sentry` section; the DSN comes from `SentryDSN`.
+- **The SDK replaces some query values itself.** In an event's request it writes `[Filtered]` over the values of some query parameters before `AuthSentryEventProcessor` writes `[scrubbed]` over its own list, so an event can show either. It does not filter log-message breadcrumbs such as "Request starting", so the `SetBeforeBreadcrumb` scrubbing stays necessary.
+
 #### Angular client
 
 `Sentry.init` in `Overseer/ClientApp/src/main.ts` sets `sendClientReports: false` and removes the `BrowserSession` integration, so the client sends no session or client-report envelopes. It leaves `dataCollection` and `attachStacktrace` at the defaults of the `@sentry/angular` major in `Overseer/ClientApp/package.json` (SDK 11), by decision on 2026-10-02. Under those defaults:

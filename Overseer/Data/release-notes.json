@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.4.10",
+    "date": "2026-11-28T12:25:00Z",
+    "summary": "A small technical release.",
+    "changes": [
+      {
+        "type": "improvement",
+        "text": "Dependency updates."
+      }
+    ]
+  },
+  {
     "version": "1.4.9",
     "date": "2026-11-26T18:22:10Z",
     "summary": "A small release that brings another new AI model to the chat.",

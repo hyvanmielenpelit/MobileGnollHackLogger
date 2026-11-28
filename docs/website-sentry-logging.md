@@ -22,6 +22,8 @@ Overseer has its own, larger setup; see [overseer/sentry-logging-architecture.md
   | `ReplayController.Post` | user verification; the outermost catch |
   | `SaveFileTrackingController` | `Create` database insertion; `Use`; `LogInAsync` user verification and its outermost catch |
 
+- **A cloud container refused at the cap.** `CloudStorageService.EnsureContainerAsync` captures *Cloud container refused: the area is at its container cap.* at Warning, with the tag `cloud.area` and the extras `container` and `cap`, and no user name. It is an issue because the area cannot grow until an operator deletes old containers or raises `CloudStorage:MaxContainersPerArea`. The message is fixed, so every refusal groups into one issue. A container that is created is not an issue: it is an `ILogger` entry for Sentry Logs (§ 4).
+
 **One failure, one event.** For a database failure EF Core logs the failed command at Error ("Failed executing DbCommand …", category `Microsoft.EntityFrameworkCore.Database.Command`) before the exception reaches the exception handler or a controller's catch block. The SDK captures that log entry as a message event **without the exception**, so its duplicate detection, which matches by exception, cannot connect it to the exception's own event. Sentry issues ACCOUNT-2 alongside ACCOUNT-4 and ACCOUNT-5 showed this: each failed request produced both, with the same `RequestId`.
 
 - **Inside a request**, `WebsiteSentryEventProcessor` drops the message event (§ 2, rule 3). The report is the exception's own event, from `UseExceptionHandler` or a controller's `SentrySdk.CaptureException`, and the failed command stays in its breadcrumbs. Look there for the SQL text, with parameter values masked as long as `EnableSensitiveDataLogging` stays off.
@@ -51,17 +53,33 @@ The controller captures are the only report for everything else as well: file I/
 `WebsiteSentryEventProcessor` scrubs every event it lets through:
 
 - Request headers `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization`, `X-XSRF-TOKEN`, `X-Api-Key`, `X-Sentry-Auth`, and the separate `Request.Cookies` property, become `[scrubbed]`.
-- Query values named `token`, `key`, `apiKey`, `api_key`, `password`, `code`, `secret`, `access_token`, `email` and `userId` become `[scrubbed]` in `Request.QueryString` and in the query part of `Request.Url`. Names match exactly and case-insensitively, and the query keeps its shape. `email` and `userId` are website-specific: the Identity pages `ConfirmEmail`, `ConfirmEmailChange` and `ResetPassword` carry them in their links.
+- Query values named `token`, `key`, `apiKey`, `api_key`, `password`, `code`, `secret`, `access_token`, `email`, `userId` and `sig` (the signature of a SAS URL) become `[scrubbed]` in `Request.QueryString` and in the query part of `Request.Url`. Names match exactly and case-insensitively, and the query keeps its shape. `email` and `userId` are website-specific: the Identity pages `ConfirmEmail`, `ConfirmEmailChange` and `ResetPassword` carry them in their links.
+- The token of a Discord webhook URL, `/api/webhooks/<id>/<token>` (also with a version, `/api/v10/webhooks/…`), becomes `[scrubbed]` wherever it appears in free text. The id stays, so an event still says which webhook it was.
+- The SDK itself replaces the values of some query parameters with `[Filtered]` in an event's request, before the processor writes `[scrubbed]` over its own list. It does not do so in log breadcrumbs such as "Request starting", which is why `ScrubBreadcrumb` (the Breadcrumbs bullet below) stays.
 - `User.Email`, `User.Username` and `User.IpAddress` are cleared, and so is `User.Other`.
 - Tags with any of the scrubbed query names are scrubbed.
 - Breadcrumbs: the same query values are blanked wherever they appear in a breadcrumb's message or data, such as the URL in ASP.NET Core's "Request starting" log entry. This runs in `ScrubBreadcrumb`, registered with `SetBeforeBreadcrumb` in `Program.cs`, because an event's breadcrumbs cannot be replaced in the event processor. A name counts only after `?` or `&`, so `postcode=` is kept.
+- Sentry Logs entries are not scrubbed: one that would need it is not sent at all (§ 4).
 
 `UseSentry` in `Program.cs` pins two options that are already the SDK defaults, so an upgrade cannot change them silently:
 
 - `SendDefaultPii = false` — no IP address, user name or email on any event.
 - `MaxRequestBodySize = RequestSize.None` — no request bodies. The game API's form body carries the player's password.
 
-## 4. Configuration
+## 4. Sentry Logs
+
+Sentry Logs holds operational records: things that happened and are worth finding later, but are not bugs. A Sentry issue is for an unexpected failure; an event such as "a container was created" is an `ILogger` entry here, never a `SentrySdk.CaptureMessage`.
+
+- **Turned on in code.** `UseSentry` in `Program.cs` sets `EnableLogs = true` and registers `WebsiteSentryEventProcessor.FilterLog` with `SetBeforeSendLog`. The filter is in code, not in a `Logging:Sentry:LogLevel` rule, because `appsettings.json` does not reach the servers, and because such a rule would filter breadcrumbs as well: the SDK's breadcrumb provider shares the provider alias `Sentry`.
+- **An allowlist of categories.** Only entries whose logger category is in `WebsiteSentryEventProcessor.SentryLogCategories` are sent: today the three game API classes `CloudStorageService`, `CloudController` and `DiscordRelayService`, by their full type names, matched exactly. Every other entry is dropped. The list is not "everything at Warning": the Identity pages and `GnollHackServer.Data` log user IDs at Warning, and EF Core logs every command at Information.
+- **Dropped, not scrubbed.** A `SentryLog`'s message, template and parameters cannot be replaced in the callback, so an entry whose message or any string parameter `ScrubText` would change (a scrubbed query value or a Discord webhook token, § 3) is not sent at all. The three classes are not meant to log such URLs; if one did, the line still reaches the server's own log providers.
+- **What a sent entry carries.** The level, the formatted message, a trace and span ID, and the attributes `sentry.message.template`, `sentry.message.parameter.<name>`, `sentry.environment`, `sentry.release`, `sentry.sdk.name`, `sentry.sdk.version`, `sentry.origin` and `category.name` (plus `event.id` and `event.name` when the entry has them). With `SendDefaultPii = false` it carries no user attribute, no value from an `ILogger` scope, no request URL, and nothing from an exception passed to the logger. **Every template parameter is sent**: a `{UserName}` added to a message in one of the three classes would reach Sentry. None of them logs a user name or ID today.
+- **Breadcrumbs and events are unchanged.** `ILogger` entries still become breadcrumbs, and Error entries still become events, as § 1 and § 3 describe.
+- **The host's log level comes first.** `ILogger` filters by `Logging:LogLevel` before any provider sees an entry, so an entry reaches Sentry Logs only if that level lets it through. See § 5 for the server setting the Information entries need.
+- **Where to find them:** Sentry → Explore → Logs, project `account`. Filter on `category.name` to see one class.
+- **Dropped entries are counted.** The SDK reports how many entries the callback dropped as client discards (reason `before_send`, category `log_item`), and Sentry's Stats page shows them. Only the count is sent, never an entry.
+
+## 5. Configuration
 
 - The website reports to its **own Sentry project, `account`**, separate from Overseer's, so its issues never mix with Overseer's.
 - The DSN is read from the `SentryDSN` configuration key:
@@ -74,19 +92,21 @@ The controller captures are the only report for everything else as well: file I/
 - An empty or missing `SentryDSN` disables the SDK; the website starts normally.
 - The environment comes from the host (`development` / `production`) and the release from the entry assembly (`MobileGnollHackLogger@<version>`).
 - The website and Overseer reference the same `Sentry.AspNetCore` version. Upgrade both together, or the shared `GnollHackServer.Data` graph can resolve two `Sentry` core versions.
+- A `Logging:Sentry` section in a server's configuration may hold only log levels (`MinimumEventLevel`, `MinimumBreadcrumbLevel`, `LogLevel`). Any other key there, such as a `Dsn`, makes the site fail at startup. Put SDK options in a top-level `Sentry` section, or leave them out: the DSN comes from `SentryDSN`.
+- Sentry Logs receives only what `Logging:LogLevel` lets through (§ 4). A server whose default level is above `Information` needs `"MobileGnollHackLogger.Areas.API": "Information"` under `Logging:LogLevel`, or the container-creation entry is logged nowhere. A server with no `Logging` section needs nothing: the default level is `Information`.
 
-## 5. Testing
+## 6. Testing
 
 In Development only, `Program.cs` maps a test endpoint:
 
 - `GET /dev/sentry-test` captures a handled exception and answers `Sentry event <id> captured.` An id of 32 zeros means the SDK is disabled, that is, `SentryDSN` was not picked up.
 - `GET /dev/sentry-test?throw=true` throws an unhandled exception, shown on the developer exception page and reported to Sentry. Under the Visual Studio debugger the throw first stops as *Exception User-Unhandled*, before any middleware has seen it: press **Continue** (F5) to let the request finish. Stopping the debugger there ends the process before anything is logged, so no event is sent.
 
-Add query values such as `?code=abc123&email=someone%40example.com&page=2` to check the scrubbing: the event in Sentry should show `code=[scrubbed]&email=[scrubbed]&page=2`, in the request and in the "Request starting" breadcrumb alike.
+Add query values such as `?code=abc123&email=someone%40example.com&page=2` to check the scrubbing: the event in Sentry should show `code=[scrubbed]&email=[scrubbed]&page=2`, in the request and in the "Request starting" breadcrumb alike. In the request a value may show `[Filtered]` instead, when the SDK replaced it first (§ 3); either is correct.
 
 The endpoint does not exist in production.
 
-## 6. How It Differs from Overseer, and Why
+## 7. How It Differs from Overseer, and Why
 
 - **No unauthenticated-request drop.** Overseer drops every event from an unauthenticated request. On the website the leaderboards and dumplogs are public, and the game client authenticates with credentials in the form body, not with a sign-in cookie, so nearly every request is unauthenticated: that rule would discard almost every event.
 - **No AI-provider or tool host suppression, and no confidential-session drop.** The website has neither.

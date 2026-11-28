@@ -1,6 +1,6 @@
 ---
 name: server-nuget-packages
-description: Guidelines for managing NuGet package references in the .NET projects of this repository (GnollHackServer.Data, MobileGnollHackLogger, Overseer, Overseer.Tests). Covers where the shared packages are declared, how to trace and fix a NuGet vulnerability warning (NU1901-NU1904) that a transitive dependency causes, and the deliberate direct reference to System.Security.Cryptography.Pkcs that overrides the vulnerable version Microsoft.Data.SqlClient brings in. Read before adding, upgrading, removing or questioning a PackageReference, and whenever a build reports a NuGet audit warning.
+description: Guidelines for managing NuGet package references in the .NET projects of this repository (GnollHackServer.Data, MobileGnollHackLogger, Overseer, Overseer.Tests, MobileGnollHackLogger.Tests). Covers where the shared packages are declared, how to trace and fix a NuGet vulnerability warning (NU1901-NU1904) that a transitive dependency causes, how a deliberate direct reference overrides a vulnerable transitive version, the record of the System.Security.Cryptography.Pkcs pin that was removed and when to restore it, and the references that were removed as unused. Read before adding, upgrading, removing, restoring or questioning a PackageReference, and whenever a build reports a NuGet audit warning.
 ---
 
 The full skill lives in this repository's tool-neutral agent directory (`.agents/`),

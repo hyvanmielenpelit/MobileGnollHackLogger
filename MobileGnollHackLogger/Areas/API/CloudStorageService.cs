@@ -111,7 +111,7 @@ namespace MobileGnollHackLogger.Areas.API
             });
         }
 
-        public async Task<CreateOutcome> EnsureContainerAsync(CloudArea area, uint versionCompat, string userName, CancellationToken ct = default)
+        public async Task<CreateOutcome> EnsureContainerAsync(CloudArea area, uint versionCompat, CancellationToken ct = default)
         {
             string name = CloudPathRules.ContainerName(area, versionCompat);
             return await RunAsync("Creating a container", isListing: false, async () =>
@@ -128,10 +128,14 @@ namespace MobileGnollHackLogger.Areas.API
                     int inArea = containers.Count(c => CloudPathRules.IsContainerOfArea(area, c));
                     if (inArea >= _maxContainersPerArea)
                     {
-                        _logger.LogWarning("Container {Container} was not created for {UserName}: the area already has {Count} containers, the cap.",
-                            name, userName, inArea);
-                        SentrySdk.CaptureMessage($"Cloud container {name} refused for '{userName}': the {area} area is at its cap of {_maxContainersPerArea} containers.",
-                            SentryLevel.Warning);
+                        _logger.LogWarning("Container {Container} was not created: the area already has {Count} containers, the cap.",
+                            name, inArea);
+                        SentrySdk.CaptureMessage("Cloud container refused: the area is at its container cap.", scope =>
+                        {
+                            scope.SetTag("cloud.area", area.ToString());
+                            scope.SetExtra("container", name);
+                            scope.SetExtra("cap", _maxContainersPerArea);
+                        }, SentryLevel.Warning);
                         return CreateOutcome.CapReached;
                     }
 
@@ -143,8 +147,7 @@ namespace MobileGnollHackLogger.Areas.API
                         return CreateOutcome.Existed;
                     }
 
-                    _logger.LogWarning("Created cloud container {Container} for {UserName}.", name, userName);
-                    SentrySdk.CaptureMessage($"Cloud container {name} created for '{userName}'.", SentryLevel.Warning);
+                    _logger.LogInformation("Created cloud container {Container}.", name);
                     return CreateOutcome.Created;
                 }
                 finally

@@ -152,7 +152,7 @@ namespace MobileGnollHackLogger.Areas.API
             }
 
             var blobNames = paths.ToDictionary(p => p, p => CloudPathRules.UserBlobName(userName!, p), StringComparer.Ordinal);
-            return await GrantAsync(CloudArea.SaveTransfer, versionCompat, access, blobNames, userName!, "savetransfer/access",
+            return await GrantAsync(CloudArea.SaveTransfer, versionCompat, access, blobNames, "savetransfer/access",
                 logSuccess: true);
         }
 
@@ -279,7 +279,7 @@ namespace MobileGnollHackLogger.Areas.API
 
             var blobNames = paths.ToDictionary(p => p,
                 p => access == CloudAccess.Write ? CloudPathRules.UserBlobName(userName!, p) : p, StringComparer.Ordinal);
-            return await GrantAsync(CloudArea.Replay, versionCompat, access, blobNames, userName, "replay/access",
+            return await GrantAsync(CloudArea.Replay, versionCompat, access, blobNames, "replay/access",
                 logSuccess: access == CloudAccess.Write);
         }
 
@@ -288,7 +288,7 @@ namespace MobileGnollHackLogger.Areas.API
         /// create a container; a read or delete in a missing one is 404.
         /// </summary>
         private async Task<IActionResult> GrantAsync(CloudArea area, uint versionCompat, CloudAccess access,
-            IReadOnlyDictionary<string, string> blobNamesByPath, string? userName, string action, bool logSuccess)
+            IReadOnlyDictionary<string, string> blobNamesByPath, string action, bool logSuccess)
         {
             string container = CloudPathRules.ContainerName(area, versionCompat);
             _dbLogger.RequestData = container + ": " + string.Join("\n", blobNamesByPath.Values);
@@ -296,7 +296,7 @@ namespace MobileGnollHackLogger.Areas.API
             {
                 if (access is CloudAccess.Write or CloudAccess.Create)
                 {
-                    var outcome = await _store.EnsureContainerAsync(area, versionCompat, userName!, Ct);
+                    var outcome = await _store.EnsureContainerAsync(area, versionCompat, Ct);
                     if (outcome == CreateOutcome.CapReached)
                     {
                         return await FailAsync(400, "Cloud storage for this game version cannot be created.",
