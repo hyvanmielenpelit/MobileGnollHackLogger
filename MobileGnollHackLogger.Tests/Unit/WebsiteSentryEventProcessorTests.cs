@@ -275,33 +275,46 @@ public class WebsiteSentryEventProcessorTests
         Assert.Same(@event, processor.Process(@event));
     }
 
-    private const string EfCoreCommandLogger = "Microsoft.EntityFrameworkCore.Database.Command";
-
-    [Fact]
-    public void Process_EfCommandErrorLog_WithoutException_DuringRequest_DropsEvent()
+    [Theory]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Command")]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Connection")]
+    public void Process_EfErrorLog_WithoutException_DuringRequest_DropsEvent(string logger)
     {
         var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
 
-        Assert.Null(processor.Process(CommandErrorLogEvent(EfCoreCommandLogger)));
+        Assert.Null(processor.Process(EfErrorLogEvent(logger)));
     }
 
-    [Fact]
-    public void Process_EfCommandErrorLog_WithoutException_WithoutHttpContext_KeepsEvent()
+    [Theory]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Command")]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Connection")]
+    public void Process_EfErrorLog_WithoutException_WithoutHttpContext_KeepsEvent(string logger)
     {
         var processor = new WebsiteSentryEventProcessor(new HttpContextAccessor());
-        var @event = CommandErrorLogEvent(EfCoreCommandLogger);
+        var @event = EfErrorLogEvent(logger);
+
+        Assert.Same(@event, processor.Process(@event));
+    }
+
+    [Theory]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Command")]
+    [InlineData("Microsoft.EntityFrameworkCore.Database.Connection")]
+    public void Process_EfErrorLog_WithException_DuringRequest_KeepsEvent(string logger)
+    {
+        var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
+        var @event = new SentryEvent(new InvalidOperationException("Execution Timeout Expired."))
+        {
+            Logger = logger
+        };
 
         Assert.Same(@event, processor.Process(@event));
     }
 
     [Fact]
-    public void Process_EfCommandErrorLog_WithException_DuringRequest_KeepsEvent()
+    public void Process_EfOtherCategoryErrorLog_WithoutException_DuringRequest_KeepsEvent()
     {
         var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
-        var @event = new SentryEvent(new InvalidOperationException("Execution Timeout Expired."))
-        {
-            Logger = EfCoreCommandLogger
-        };
+        var @event = EfErrorLogEvent("Microsoft.EntityFrameworkCore.Database.Transaction");
 
         Assert.Same(@event, processor.Process(@event));
     }
@@ -310,7 +323,7 @@ public class WebsiteSentryEventProcessorTests
     public void Process_OtherLoggerErrorLog_WithoutException_DuringRequest_KeepsEvent()
     {
         var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
-        var @event = CommandErrorLogEvent("MobileGnollHackLogger.Pages.X");
+        var @event = EfErrorLogEvent("MobileGnollHackLogger.Pages.X");
 
         Assert.Same(@event, processor.Process(@event));
     }
@@ -385,7 +398,7 @@ public class WebsiteSentryEventProcessorTests
         return new HttpContextAccessor { HttpContext = context };
     }
 
-    private static SentryEvent CommandErrorLogEvent(string logger) => new SentryEvent
+    private static SentryEvent EfErrorLogEvent(string logger) => new SentryEvent
     {
         Message = "Failed executing DbCommand (30,172ms)",
         Logger = logger,

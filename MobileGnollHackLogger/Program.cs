@@ -7,6 +7,7 @@ using GnollHackServer.Data;
 using GnollHackServer.Data.Legal;
 using MobileGnollHackLogger.Filters;
 using MobileGnollHackLogger.Security;
+using MobileGnollHackLogger.Startup;
 using System.Configuration;
 using Azure.Communication.Email;
 using Azure.Core.Extensions;
@@ -265,11 +266,21 @@ if ((app.Environment.IsProduction() || app.Environment.IsStaging()) && string.Is
 }
 
 // A restart has cleared every in-memory game sign-in block, so the website's rows of them end now.
+// After a host reboot SQL Server may still be starting; requests queue in IIS while this waits.
 try
 {
-    using var signInBlockScope = app.Services.CreateScope();
-    await app.Services.GetRequiredService<GnollHackServer.Data.Security.GameSignInBlockSync>()
-        .EndAllOwnAsync(signInBlockScope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    if (await DatabaseStartupWait.WaitAsync(DatabaseStartupWait.SqlServerProbe(connectionString),
+            DatabaseStartupWait.Budget, DatabaseStartupWait.RetryInterval))
+    {
+        using var signInBlockScope = app.Services.CreateScope();
+        await app.Services.GetRequiredService<GnollHackServer.Data.Security.GameSignInBlockSync>()
+            .EndAllOwnAsync(signInBlockScope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
+    else
+    {
+        app.Logger.LogError("The database did not accept connections within {Seconds} seconds of startup. The website's game sign-in block rows from before the restart were not ended.",
+            (int)DatabaseStartupWait.Budget.TotalSeconds);
+    }
 }
 catch (Exception ex) { app.Logger.LogWarning(ex, "Ending the website's game sign-in block rows failed."); }
 

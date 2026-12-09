@@ -28,7 +28,12 @@ namespace MobileGnollHackLogger.Monitoring
 
         private const string Scrubbed = "[scrubbed]";
 
-        private const string EfCoreCommandCategory = "Microsoft.EntityFrameworkCore.Database.Command";
+        /* EF Core's command-error and connection-error log categories. Their Error entries carry no exception. */
+        private static readonly string[] EfCoreErrorLogCategories =
+        {
+            "Microsoft.EntityFrameworkCore.Database.Command",
+            "Microsoft.EntityFrameworkCore.Database.Connection"
+        };
 
         /* A scrubbed query parameter inside free text, such as a URL in a log message. The name
            must follow '?' or '&', so "postcode=" does not match "code". */
@@ -75,12 +80,13 @@ namespace MobileGnollHackLogger.Monitoring
                 return null;
             }
 
-            /* Inside a request the exception itself is reported; EF Core's command-error log stays a
-               breadcrumb. The log event carries no exception, so duplicate detection cannot match it to
+            /* Inside a request the exception itself is reported; EF Core's command-error and connection-error
+               logs stay breadcrumbs. The log event carries no exception, so duplicate detection cannot match it to
                the exception's own event. An event that does carry one is kept, because duplicate
                detection may then have dropped the exception's other report. */
             if (@event.Exception == null
-                && string.Equals(@event.Logger, EfCoreCommandCategory, StringComparison.Ordinal)
+                && @event.Logger != null
+                && EfCoreErrorLogCategories.Contains(@event.Logger, StringComparer.Ordinal)
                 && _httpContextAccessor.HttpContext != null)
             {
                 return null;
