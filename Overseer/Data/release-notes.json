@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.4.11",
+    "date": "2026-12-09T11:20:00Z",
+    "summary": "A small technical release.",
+    "changes": [
+      {
+        "type": "improvement",
+        "text": "Dependency updates."
+      }
+    ]
+  },
+  {
     "version": "1.4.10",
     "date": "2026-11-28T12:25:00Z",
     "summary": "A small technical release.",
