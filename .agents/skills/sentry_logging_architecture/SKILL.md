@@ -110,7 +110,7 @@ The Sentry DSN is considered a sensitive secret in Overseer to prevent unauthent
 ## 6. Source Maps & MSBuild Exclusion
 
 - `angular.json` sets `sourceMap: { hidden: true }`.
-- `sentry-cli` injects Debug IDs and uploads hidden source maps to Sentry during release workflows.
+- The Sentry CLI (`sentry`, run through `npx`) injects Debug IDs and uploads hidden source maps to Sentry during release workflows.
 - `Overseer.csproj` keeps `.map` files out of the publish output with two mechanisms, and both are needed:
   - A project-level `Content Remove` keeps the maps out of the Web SDK's static web assets, and therefore out of the publish output and its `.br`/`.gz` copies. Without it, every map present in `wwwroot` when the project is evaluated is published, whatever `PublishAngular` excludes:
     ```xml

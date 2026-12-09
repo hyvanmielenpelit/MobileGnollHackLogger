@@ -155,12 +155,14 @@ performance* while the suite runs — a setting for the developer to choose, not
 changes.
 
 ### Sentry Sourcemaps & Debug IDs
-```bash
+```powershell
 # Inject Debug IDs into generated wwwroot assets (run after production build)
-npx sentry-cli sourcemaps inject ../wwwroot
+$env:SENTRY_CLI_NO_TELEMETRY = '1'
+npx sentry sourcemap inject ../wwwroot
 
-# Upload sourcemaps to Sentry for a specific release version
-npx sentry-cli sourcemaps upload --release <version> ../wwwroot
+# Upload sourcemaps to Sentry for a specific release version (<org> and <project> from Overseer/.sentryclirc)
+$env:SENTRY_CLI_NO_TELEMETRY = '1'
+npx sentry sourcemap upload ../wwwroot --org <org> --project <project> --release <version>
 ```
 *(Refer to [sentry-sourcemaps.md](sentry-sourcemaps.md) for full instructions).*
 

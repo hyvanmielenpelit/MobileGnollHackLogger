@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.SpaProxy" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SpaProxy" Version="11.0.1" />
     <PackageReference Include="Lucene.Net" Version="4.8.0-beta00018" />
     <PackageReference Include="Lucene.Net.Analysis.Common" Version="4.8.0-beta00018" />
     <PackageReference Include="Lucene.Net.QueryParser" Version="4.8.0-beta00018" />
@@ -72,7 +72,7 @@
   <Target Name="PublishAngular" BeforeTargets="ComputeFilesToPublish">
     <Exec WorkingDirectory="ClientApp" Command="npm ci" />
     <Exec WorkingDirectory="ClientApp" Command="npx ng build --configuration production" />
-    <Exec WorkingDirectory="ClientApp" Command="npx sentry-cli sourcemaps inject ../wwwroot" IgnoreExitCode="true" />
+    <Exec WorkingDirectory="ClientApp" Command="npx sentry sourcemap inject ../wwwroot" EnvironmentVariables="SENTRY_CLI_NO_TELEMETRY=1" IgnoreExitCode="true" />
     <ItemGroup>
       <DistFiles Include="wwwroot\**" Exclude="wwwroot\**\*.map" />
       <ResolvedFileToPublish Include="@(DistFiles->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">

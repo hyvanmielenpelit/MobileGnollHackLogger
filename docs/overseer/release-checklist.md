@@ -102,9 +102,10 @@ Upload the source maps from `Overseer/wwwroot/` to Sentry under the new release 
 > *"Upload Overseer source maps to Sentry. Use the `overseer_sentry_sourcemaps_upload` skill."*
 
 **Option B (Manual CLI):**
-```bash
+```powershell
 cd Overseer/ClientApp
-npx sentry-cli sourcemaps upload --release <version> ../wwwroot
+$env:SENTRY_CLI_NO_TELEMETRY = '1'
+npx sentry sourcemap upload ../wwwroot --org <org> --project <project> --release <version>
 cd ../..
 ```
 

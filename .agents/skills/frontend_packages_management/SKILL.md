@@ -81,6 +81,13 @@ plan -- `package.json` is the source of truth.
   it. It is part of the Angular framework set, so its range moves with `@angular/core` and the
   others, to the same version.
 
+### Build Tools
+- **The Sentry CLI** is the `sentry` devDependency, run as the `sentry` command through `npx`: the
+  Release publish's `sourcemap inject` step (`Overseer/Overseer.csproj`) and the
+  `overseer_sentry_sourcemaps_upload` skill's upload. `@sentry/cli` from version 4 on is a
+  deprecated alias of the same program; do not reinstall it. The CLI always runs with
+  `SENTRY_CLI_NO_TELEMETRY=1`, since it otherwise reports its usage to Sentry.
+
 ### Upgrading
 - **The Angular set** (`@angular/*`, including `@angular/cdk`, `@angular/build` and
   `@angular/cli`): edit the ranges in `package.json`, then `npm update`. `npm install <pkg>@<ver>`
@@ -97,4 +104,7 @@ plan -- `package.json` is the source of truth.
 - **`vitest` and `@vitest/browser-playwright` majors** -- gated by the installed
   `@angular/build`'s `peerDependencies.vitest`; read it with `npm view @angular/build@<installed
   version> peerDependencies` and move both packages together, to the same version.
+- **`jquery` 4** (the website's libman library, not npm) -- `jquery-validation-unobtrusive` (newest
+  release 4.0.0) calls `$.isFunction` and `$.parseJSON`, which jQuery 4 removed, so client-side
+  validation on the Identity pages would break. jQuery stays on 3.x until that library supports 4.
 - Never run `npm audit fix --force`: it applies breaking majors, including the ones above.

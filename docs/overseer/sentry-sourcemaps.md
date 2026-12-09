@@ -50,7 +50,9 @@ This setting creates the `.map` files on disk but **omits** the `//# sourceMappi
 
 ## 3. Sentry CLI Configuration (`.sentryclirc`)
 
-To allow `sentry-cli` to authenticate and upload files to the correct project, you need to create a configuration file named `.sentryclirc` in the **root of the `Overseer/` directory** (the same folder as `Overseer.csproj` and `wwwroot/`). `sentry-cli` will automatically traverse up from `ClientApp/` during the build and find this file.
+The Sentry CLI is the `sentry` devDependency of `Overseer/ClientApp/` (the `sentry` command, run through `npx`), and it always runs with telemetry off (`SENTRY_CLI_NO_TELEMETRY=1`), since it otherwise reports its usage to Sentry.
+
+To allow the Sentry CLI to authenticate and upload files to the correct project, you need to create a configuration file named `.sentryclirc` in the **root of the `Overseer/` directory** (the same folder as `Overseer.csproj` and `wwwroot/`). The Sentry CLI will automatically traverse up from `ClientApp/` during the build and find this file.
 
 Create the file `Overseer/.sentryclirc` with your project-specific configuration:
 
@@ -95,7 +97,7 @@ and the `<PublishAngular>` target is configured as follows:
 <Target Name="PublishAngular" BeforeTargets="ComputeFilesToPublish">
   <Exec WorkingDirectory="ClientApp" Command="npm ci" />
   <Exec WorkingDirectory="ClientApp" Command="npx ng build --configuration production" />
-  <Exec WorkingDirectory="ClientApp" Command="npx sentry-cli sourcemaps inject ../wwwroot" IgnoreExitCode="true" />
+  <Exec WorkingDirectory="ClientApp" Command="npx sentry sourcemap inject ../wwwroot" EnvironmentVariables="SENTRY_CLI_NO_TELEMETRY=1" IgnoreExitCode="true" />
   <ItemGroup>
     <DistFiles Include="wwwroot\**" Exclude="wwwroot\**\*.map" />
     <ResolvedFileToPublish Include="@(DistFiles->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">
@@ -110,10 +112,10 @@ and the `<PublishAngular>` target is configured as follows:
 ### How it works:
 When you run `dotnet publish Overseer -c Release`:
 1. MSBuild runs `ng build --configuration production` (generating minified `.js` and hidden `.map` files in `Overseer/wwwroot/`).
-2. MSBuild runs `sentry-cli sourcemaps inject ../wwwroot`, injecting unique Debug IDs into both the `.js` bundles and `.map` files.
+2. MSBuild runs `sentry sourcemap inject ../wwwroot`, injecting unique Debug IDs into both the `.js` bundles and `.map` files.
 3. MSBuild copies all files to `bin/Release/net11.0/publish/` **except** `.map` files, which are excluded by **both** mechanisms above. One is not enough: the Web SDK discovers every file in `wwwroot` as a static web asset when the project is evaluated, before `PublishAngular` runs, and publishes those assets (with `.br`/`.gz` copies) regardless of the `DistFiles` exclusion. `Content Remove` keeps maps that already exist then out of that list; the `DistFiles` exclusion keeps out the maps `ng build` creates during the publish.
 4. The deployed `.js` files contain the Debug IDs needed by Sentry, while the `.map` files are not deployed. `hidden: true` alone would not protect them: the site serves every file in its `wwwroot`, so a deployed map would be downloadable by anyone who requests it.
-5. You upload sourcemaps from the local `Overseer/wwwroot/` directory to Sentry using `overseer_sentry_sourcemaps_upload` or `sentry-cli`. The upload is valid only while `Overseer/wwwroot` still matches the publish output file for file; any later client build overwrites it.
+5. You upload sourcemaps from the local `Overseer/wwwroot/` directory to Sentry using `overseer_sentry_sourcemaps_upload` or the Sentry CLI. The upload is valid only while `Overseer/wwwroot` still matches the publish output file for file; any later client build overwrites it.
 
 ---
 
@@ -123,11 +125,14 @@ To upload sourcemaps manually without using the AI skill:
 
 > **Do not rebuild the client between publishing and uploading.** `npm run build`, `npm run watch` and `ng build` overwrite `Overseer/wwwroot`, and the uploaded maps would then describe a build that is not deployed. The `overseer_sentry_sourcemaps_upload` skill's Step 3 has the check that `wwwroot` matches the publish output; if in doubt, republish.
 
-```bash
+```powershell
 cd Overseer/ClientApp
-npx sentry-cli sourcemaps upload --release <version> ../wwwroot
+$env:SENTRY_CLI_NO_TELEMETRY = '1'
+npx sentry sourcemap upload ../wwwroot --org <org> --project <project> --release <version>
 cd ../..
 ```
+
+Take `<org>` and `<project>` from `Overseer/.sentryclirc`. Pass them explicitly: the `SENTRY_ORG` and `SENTRY_PROJECT` environment variables override `.sentryclirc`, so a machine set up for another project would otherwise upload there.
 
 > **Important:** The `--release <version>` value (e.g., `1.0.23`) must be **identical** to the `release` property configured in `Overseer/ClientApp/src/main.ts` (`Sentry.init({ release: packageJson.version })`).
 
@@ -161,9 +166,9 @@ The missing map costs nothing. The stub runs no code that can throw, and an erro
 
 ---
 
-## 7. Why `sentry-cli` Instead of the esbuild Plugin
+## 7. Why the Sentry CLI Instead of the esbuild Plugin
 
-Angular 19+ uses the esbuild-based `@angular/build:application` builder. The `@sentry/esbuild-plugin` has known integration issues with Angular's application builder — it often runs before the build finishes or fails to locate output files correctly. Sentry's maintainers recommend using `sentry-cli` as the most reliable method for Angular applications using the esbuild-based builder.
+Angular 19+ uses the esbuild-based `@angular/build:application` builder. The `@sentry/esbuild-plugin` has known integration issues with Angular's application builder — it often runs before the build finishes or fails to locate output files correctly. Sentry's maintainers recommend using the Sentry CLI as the most reliable method for Angular applications using the esbuild-based builder.
 
 ---
 

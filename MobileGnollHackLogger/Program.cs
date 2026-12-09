@@ -269,12 +269,16 @@ if ((app.Environment.IsProduction() || app.Environment.IsStaging()) && string.Is
 // After a host reboot SQL Server may still be starting; requests queue in IIS while this waits.
 try
 {
-    if (await DatabaseStartupWait.WaitAsync(DatabaseStartupWait.SqlServerProbe(connectionString),
+    using var signInBlockScope = app.Services.CreateScope();
+    var signInBlockDb = signInBlockScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+    // Only a SQL Server database can still be starting; another provider (the tests' SQLite) is ready at once.
+    if (!signInBlockDb.Database.IsSqlServer()
+        || await DatabaseStartupWait.WaitAsync(DatabaseStartupWait.SqlServerProbe(connectionString),
             DatabaseStartupWait.Budget, DatabaseStartupWait.RetryInterval))
     {
-        using var signInBlockScope = app.Services.CreateScope();
         await app.Services.GetRequiredService<GnollHackServer.Data.Security.GameSignInBlockSync>()
-            .EndAllOwnAsync(signInBlockScope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+            .EndAllOwnAsync(signInBlockDb);
     }
     else
     {

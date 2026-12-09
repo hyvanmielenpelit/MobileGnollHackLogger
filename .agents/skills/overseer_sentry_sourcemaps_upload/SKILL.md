@@ -59,7 +59,7 @@ Read the target version number:
 3. Ensure the version string is non-empty and formatted as semantic versioning (e.g., `1.0.17`).
 
 > [!IMPORTANT]
-> The `--release <version>` value passed to `sentry-cli` must match the `release` property configured in `Overseer/ClientApp/src/main.ts` (`Sentry.init({ release: packageJson.version })`). This `packageJson.version` is in fact read directly from `Overseer/ClientApp/package.json`, so you can use the `"version"` found there (which is synchronized from `Overseer.csproj` by MSBuild).
+> The `--release <version>` value passed to the Sentry CLI must match the `release` property configured in `Overseer/ClientApp/src/main.ts` (`Sentry.init({ release: packageJson.version })`). This `packageJson.version` is in fact read directly from `Overseer/ClientApp/package.json`, so you can use the `"version"` found there (which is synchronized from `Overseer.csproj` by MSBuild).
 
 ---
 
@@ -68,7 +68,7 @@ Read the target version number:
 The maps are uploaded from `Overseer/wwwroot`, and they are only correct if `wwwroot` still holds exactly the build in the publish output that was, or will be, deployed. The publish output contains no maps of its own.
 
 - The publish output is `Overseer/bin/Release/net11.0/publish/` (the `PublishUrl` of `Overseer/Properties/PublishProfiles/FolderProfile.pubxml`, and also the output of `dotnet publish Overseer -c Release`). If the user published elsewhere, use their path.
-- **Never run `ng build`, `npm run build` or `sentry-cli sourcemaps inject` in this skill.** A rebuild makes `wwwroot` describe a build that was not published. If the publish output is missing, **STOP** and tell the user to publish first (`docs/overseer/release-checklist.md` § 4).
+- **Never run `ng build`, `npm run build` or `sentry sourcemap inject` in this skill.** A rebuild makes `wwwroot` describe a build that was not published. If the publish output is missing, **STOP** and tell the user to publish first (`docs/overseer/release-checklist.md` § 4).
 - Run this check from the repository root (PowerShell 5.1):
 
   ```powershell
@@ -96,7 +96,7 @@ The maps are uploaded from `Overseer/wwwroot`, and they are only correct if `www
 
   If the user published elsewhere, set `$pub` to that folder's `wwwroot` as a full long path (not an 8.3 short path such as `TOMMIG~1`, which breaks the relative-path arithmetic).
 - `$pkg` lists publish folders that NuGet packages supply as static web assets and that therefore never exist in `Overseer/wwwroot`. `wwwroot\Identity\` is the `Microsoft.AspNetCore.Identity.UI` package's favicon, Bootstrap and jQuery, including their public `.map` files. If the check reports `missing from wwwroot` for a whole folder, look up that folder's `BasePath` and `SourceType` in `Overseer/obj/Release/net11.0/staticwebassets.build.json`; a folder whose assets are `"SourceType":"Package"` belongs in `$pkg`, anything else is a real `STOP`.
-- **Any `STOP` line:** do not upload. `differs`, `missing` or `not published` mean `wwwroot` was rebuilt after the publish. Tell the user to republish and deploy that publish, then run the skill again. `no Debug ID` means the publish's `sentry-cli sourcemaps inject` step failed (it runs with `IgnoreExitCode="true"`), so the deployed bundles cannot be matched by Sentry. Tell the user to fix `sentry-cli` (usually `Overseer/.sentryclirc`) and republish.
+- **Any `STOP` line:** do not upload. `differs`, `missing` or `not published` mean `wwwroot` was rebuilt after the publish. Tell the user to republish and deploy that publish, then run the skill again. `no Debug ID` means the publish's `sentry sourcemap inject` step failed (it runs with `IgnoreExitCode="true"`), so the deployed bundles cannot be matched by Sentry. Tell the user to fix the Sentry CLI (usually `Overseer/.sentryclirc`, or `npm install` not having been run in `ClientApp`) and republish.
 - **A `WARN` line** (maps in the publish output) does not block the upload, but tell the user that this publish exposes the client source and must not be deployed. Point them at Step 1.3.
 
 ---
@@ -107,17 +107,18 @@ Upload the source maps and bundle assets from `wwwroot` to Sentry under the spec
 
 - **Working Directory:** `Overseer/ClientApp`
 - **Command:**
-  ```bash
-  npx sentry-cli sourcemaps upload --org <org> --project <project> --release <version> ../wwwroot
+  ```powershell
+  $env:SENTRY_CLI_NO_TELEMETRY = '1'; npx sentry sourcemap upload ../wwwroot --org <org> --project <project> --release <version>
   ```
   *(Replace `<org>` and `<project>` with the `org` and `project` values in `Overseer/.sentryclirc`, and `<version>` with the version determined in Step 2, e.g. `1.0.17`)*
-- **Always pass `--org` and `--project`.** sentry-cli lets the `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` environment variables override `.sentryclirc`, and a machine that also uploads for another project (`SENTRY_PROJECT=gnollhack`) would otherwise send Overseer's bundle there. If the output's `Projects:` line does not name the project from `.sentryclirc`, upload again with the flags.
+- **Always pass `--org` and `--project`.** The Sentry CLI lets the `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` environment variables override `.sentryclirc`, and a machine that also uploads for another project (`SENTRY_PROJECT=gnollhack`) would otherwise send Overseer's bundle there. If the output does not name the organization and project from `.sentryclirc`, upload again with the flags.
+- **Keep telemetry off** (`SENTRY_CLI_NO_TELEMETRY=1`): the CLI otherwise reports its usage to Sentry.
 
 ---
 
 ## Step 5: Verify & Report Results
 
-1. Check the output of `sentry-cli` for upload confirmation, including:
+1. Check the Sentry CLI's output for upload confirmation, including:
    - Organization and project name (they must match `Overseer/.sentryclirc`)
    - Release version name
    - Number of source maps / bundle files uploaded
