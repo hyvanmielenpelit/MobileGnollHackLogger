@@ -76,7 +76,7 @@ Published list rates are declared per 1,000,000 tokens. **All catalog prices are
 - `inputPerMillion` (decimal, required): Price per 1M uncached input tokens.
 - `outputPerMillion` (decimal, required): Price per 1M output tokens.
 - `cachedInputPerMillion` (decimal, optional): Price per 1M cached prompt tokens. If omitted, prompt cache reads are costed at `inputPerMillion`.
-- `cacheWritePerMillion` (decimal, optional): Price per 1M cache creation/write tokens (e.g. Anthropic). If omitted or null, cache write cost is omitted. Gemini 4: 1.25× input from 2027-01-12 (`scheduledChange`); written tokens are not yet reported, see *Pending: Gemini 4 cache-write token count* below.
+- `cacheWritePerMillion` (decimal, optional): Price per 1M tokens written to the prompt cache (e.g. Anthropic, OpenAI GPT-5.6 and later). For OpenAI it is the **30-minute** write rate (1.25× input); Overseer requests no 12-hour retention and does not price it. If omitted or null, written tokens are costed at `inputPerMillion`. Gemini 4: 1.25× input from 2027-01-12 (`scheduledChange`); written tokens are not yet reported, see *Pending: Gemini 4 cache-write token count* below.
 - `asOf` (string, required if pricing is present): ISO date (`YYYY-MM-DD`) when published list pricing was verified. Ensures operators know how fresh the pricing metadata is.
 
 A `scheduledChange` names only what changes on its date — base rates, cache rates alone, tier
@@ -285,6 +285,9 @@ There is no pricing configuration section. The conditional rate cards (`longCont
   - [ ] Remove the comment at both `CacheCreationTokens = 0` sites, the *Known gap* callout in
         `docs/overseer/chat-response-telemetry.md` § 2, the "not yet costed" note in
         `docs/overseer/adding-ai-models.md`, and this section.
+  - [ ] Bump `BenchmarkAssessmentPrompt.HarnessVersion` and add a `CandidateAccounting` entry to
+        `HarnessImpactLedger`, as harness 67 did for OpenAI: Gemini 4 cost series step up with no
+        change to the chat, and old runs hold 0 written tokens, so no repricing bridges the step.
 
 ## Renaming a Model
 

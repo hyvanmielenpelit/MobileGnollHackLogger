@@ -44,7 +44,9 @@ Overseer calculates the cost of an assistant response on a **whole-turn basis**,
 > - **What closes it:** any one of these — a write-count field appears in the `generateContent` `UsageMetadata` reference; one appears in the `python-genai` or `js-genai` usage-metadata types; or the `[Main Chat - Google] unrecognized usage fields:` debug line shows one on a Gemini 4 call.
 > - **What to do then:** the checklist in the `overseer_adding_ai_models` skill, § *Pending: Gemini 4 cache-write token count*.
 >
-> Until then, Gemini 4 costs, per-user budgets and GnollBench candidate costs run low on written input, by up to 25% of the input cost of the written tokens. Closing the gap raises Gemini 4 costs with no change to the chat itself, so a Chat Consistency reading across that point treats it as a price change.
+> Until then, Gemini 4 costs, per-user budgets and GnollBench candidate costs run low on written input, by up to 25% of the input cost of the written tokens. Closing the gap raises Gemini 4 costs with no change to the chat itself; closing it is a candidate-accounting change and takes a harness bump flagged `CandidateAccounting`, as harness 67 did for OpenAI.
+
+**OpenAI cache writes.** From 2026-12-11 (GnollBench harness 67), `OpenAiResponsesProvider` reads `usage.input_tokens_details.cache_write_tokens` into `CacheCreationTokens`, and the tokens are costed at the catalog's 30-minute write rate (`cacheWritePerMillion`, 1.25× input on GPT-5.6 and later). Chat costs and per-user budgets on GPT-5.6 and later rise from that date with no change to the chat. Earlier rows and runs hold 0 written tokens and are not rewritten.
 
 ### Pricing Resolution Precedence
 

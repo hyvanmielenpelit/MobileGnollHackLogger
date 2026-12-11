@@ -2318,16 +2318,17 @@ export class AdminBenchmarkComponent implements OnInit, AfterViewInit, OnDestroy
 
   /**
    * Whether the Cache Creation stat is a real zero or the provider simply does not report the
-   * counter. Mirrors BenchmarkReportBuilder's rule server-side: OpenAI reports cache reads but
-   * not cache creation, so a zero total for that provider beside a nonzero cache-read total is
-   * "not reported", not "no cache ever warmed".
+   * counter. Mirrors BenchmarkReportBuilder's rule server-side: OpenAI runs before harness 67
+   * stored no cache-write count, so a zero total for that provider beside a nonzero cache-read
+   * total is "not recorded", not "no cache ever warmed".
    */
   get runCacheCreationUnreported(): boolean {
     const run = this.monitor.dialogRunDetail;
     if (!run) return false;
     return (run.totalCacheCreationTokens ?? 0) === 0 &&
       (run.totalCacheReadTokens ?? 0) > 0 &&
-      (run.testedModelProviderUsed ?? '').toLowerCase() === 'openai';
+      (run.testedModelProviderUsed ?? '').toLowerCase() === 'openai' &&
+      !(Number.parseInt(run.harnessVersion ?? '', 10) >= 67);
   }
 
   /** The diagnostics capture of the progress dialog's run, which the dialog copies and downloads. */

@@ -8432,6 +8432,27 @@ prompt edit), so a 64- and a 65-stamped run differ on the harness key alone.
 
 No answer flag is added, and the grading and synthesis prompts are unchanged.
 
+### Harness Version 67 Updates
+
+OpenAI cache-write pricing (2026-12-11). `HarnessVersion` moves to **"67"**; `ScoringMethodVersion` stays **14**.
+No migration. `HarnessImpactLedger` classifies 67 as `CandidateAccounting` alone. `ToolGuidesSha256` and
+`CandidateSystemPromptSha256` do not move: nothing any model is sent changed.
+
+- **OpenAI cache writes are counted.** `OpenAiResponsesProvider` reads `usage.input_tokens_details.cache_write_tokens`
+  into `CacheCreationTokens`, and costing bills them at the catalog's cache-write rate, the 30-minute rate (1.25× input
+  on GPT-5.6 and later). A run stamped 66 or earlier billed the same tokens at the input rate. The 30-minute and
+  12-hour split is shown on the debug usage line; Overseer requests no 12-hour retention and costs every write at the
+  30-minute rate.
+- **A card with no write rate costs written tokens at its input rate**, where they cost nothing before. No catalog
+  entry has written tokens without a write rate; custom price overrides do, so stored runs whose pricing snapshot
+  holds a custom card recost upward by that amount.
+- **Only accounting moved.** OpenAI cost figures on GPT-5.6 and later are not comparable across 66 and 67, and no
+  repricing bridges them, because runs before 67 hold 0 written tokens. Quality, speed and availability stay
+  comparable.
+- **Cache creation `n/a`.** The run report and the run detail dialog print `n/a *(not reported by this provider)*`
+  for an OpenAI run with cache reads and no cache creation only when the run is stamped before 67; from 67 a zero is
+  a recorded zero. This supersedes the statement in the Harness Version 6 notes that OpenAI reports cache reads only.
+
 ---
 
 ## 3. Assessor Strategy

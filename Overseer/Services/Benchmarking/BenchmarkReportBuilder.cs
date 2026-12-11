@@ -2087,6 +2087,9 @@ public static class BenchmarkReportBuilder
     /// <summary>The first harness whose call telemetry records the thinking level sent rather than the configured one.</summary>
     internal const int ThinkingLevelSentHarnessVersion = 62;
 
+    /// <summary>The first harness that reads OpenAI cache-write tokens into the cache-creation count.</summary>
+    internal const int OpenAiCacheWritesHarnessVersion = 67;
+
     /// <summary>
     /// The configured level; for an unset one, on a run that records sent levels, "Default (sent: high)", or
     /// "Default (sent: high ×12, medium ×3)" when the calls differ. "Default" when nothing was recorded.
@@ -3433,12 +3436,14 @@ public static class BenchmarkReportBuilder
         }
         sb.AppendLine($"- **Total Cache Read Tokens:** {Inv(run.TotalCacheReadTokens, "N0")}");
         // A real zero and "this provider does not report the counter" are different facts, and
-        // printing 0 beside four million cache reads reads as a cache that never warmed. OpenAI
-        // reports cache reads only; the 2026-09-03 run showed exactly that shape.
+        // printing 0 beside four million cache reads reads as a cache that never warmed. OpenAI runs
+        // before OpenAiCacheWritesHarnessVersion stored no written count, so their zero beside cache
+        // reads means "not recorded".
         bool cacheCreationUnreported =
             run.TotalCacheCreationTokens == 0 &&
             run.TotalCacheReadTokens > 0 &&
-            string.Equals(run.TestedModelSnapshot.Provider, "OpenAI", StringComparison.OrdinalIgnoreCase);
+            string.Equals(run.TestedModelSnapshot.Provider, "OpenAI", StringComparison.OrdinalIgnoreCase) &&
+            (!int.TryParse(run.HarnessVersion, out int accountingHarness) || accountingHarness < OpenAiCacheWritesHarnessVersion);
         sb.AppendLine(cacheCreationUnreported
             ? "- **Total Cache Creation Tokens:** n/a *(not reported by this provider)*"
             : $"- **Total Cache Creation Tokens:** {Inv(run.TotalCacheCreationTokens, "N0")}");

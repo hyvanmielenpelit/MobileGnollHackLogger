@@ -51,7 +51,8 @@ public class ModelCatalogLongContextPricing
     public decimal? CachedInputPerMillion { get; set; }
 
     /// <summary>Null where the provider's page does not say cache writes are surcharged; costing then
-    /// falls back to the base cache-write rate rather than guessing a multiplier.</summary>
+    /// falls back to the base cache-write rate rather than guessing a multiplier, and to the
+    /// long-context input rate when the base card has no write rate either.</summary>
     public decimal? CacheWritePerMillion { get; set; }
 }
 
@@ -114,8 +115,8 @@ public class ModelCatalogPricing
 
     /// <summary>
     /// Cache *write* rate, which several providers charge at a premium over base input
-    /// (Anthropic bills cache creation above the input rate). Null where the provider does
-    /// not bill cache writes separately; costing then omits them rather than guessing.
+    /// (Anthropic bills cache creation above the input rate). Null where the provider publishes
+    /// no separate cache-write rate; costing then bills written tokens at the input rate.
     /// </summary>
     public decimal? CacheWritePerMillion { get; set; }
 

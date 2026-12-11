@@ -143,7 +143,7 @@ public class ModelPricingServiceTests
     }
 
     [Fact]
-    public void ComputeCost_PricesCacheReadsAndOmitCacheCreationWhenNoRate()
+    public void ComputeCost_PricesCacheReads_AndCacheCreationAtTheInputRateWhenNoWriteRate()
     {
         // Rate with cache write
         var pricingWithWrite = new ModelPricing(
@@ -176,8 +176,99 @@ public class ModelPricingServiceTests
             cacheReadTokens: 1_000_000,
             cacheCreationTokens: 1_000_000);
 
-        // 3.0 + 15.0 + 0.30 + 0 = 18.30
-        Assert.Equal(18.30m, cost2);
+        // 3.0 + 15.0 + 0.30 + 3.0 (cache writes at the input rate) = 21.30
+        Assert.Equal(21.30m, cost2);
+    }
+
+    [Fact]
+    public void ComputeCost_OpenAiThirtyMinuteCacheWrites_AreCostedAtTheWriteRate()
+    {
+        // OpenAI's worked example on the 30-minute write rate: 12,000 prompt tokens, 4,000 read from the
+        // cache and 7,000 written, leaving 1,000 at the base input rate.
+        var pricing = new ModelPricing(
+            InputPerMillion: 1.00m,
+            OutputPerMillion: 4.00m,
+            CachedInputPerMillion: 0.10m,
+            CacheWritePerMillion: 1.25m);
+        var call = new TokenUsageReport
+        {
+            TotalPromptTokens = 12_000,
+            CacheReadTokens = 4_000,
+            CacheCreationTokens = 7_000,
+            UncachedInputTokens = 8_000,
+            OutputTokens = 0
+        };
+
+        decimal cost = ModelPricingService.ComputeCost(pricing, new List<TokenUsageReport> { call });
+
+        // (1,000 x 1.00 + 4,000 x 0.10 + 7,000 x 1.25) / 1e6
+        Assert.Equal(0.01015m, cost);
+    }
+
+    [Fact]
+    public void ComputeCost_Gpt63Astra_CostsCacheWritesAtTheCatalogWriteRate()
+    {
+        using var db = CreateInMemoryDb();
+        var service = new ModelPricingService(_metadataService, db);
+        var pricing = service.ResolveDefault("OpenAI", "gpt-6.3-astra", new DateOnly(2026, 12, 11));
+        Assert.NotNull(pricing);
+        var call = new TokenUsageReport
+        {
+            TotalPromptTokens = 100_000,
+            CacheReadTokens = 40_000,
+            CacheCreationTokens = 50_000,
+            UncachedInputTokens = 60_000,
+            OutputTokens = 0
+        };
+
+        decimal cost = ModelPricingService.ComputeCost(pricing!, new List<TokenUsageReport> { call });
+
+        // (10,000 x 8 + 40,000 x 0.40 + 50,000 x 10) / 1e6
+        Assert.Equal(0.596m, cost);
+    }
+
+    [Fact]
+    public void ComputeCost_LongContextWithNoWriteRateOnEitherCard_CostsCacheWritesAtTheLongContextInputRate()
+    {
+        var pricing = new ModelPricing(
+            InputPerMillion: 5.00m,
+            OutputPerMillion: 20.00m,
+            CachedInputPerMillion: 0.50m,
+            CacheWritePerMillion: null,
+            LongContext: new LongContextPricing(
+                ThresholdInputTokens: 272_000,
+                InputPerMillion: 10.00m,
+                OutputPerMillion: 30.00m));
+        var call = new TokenUsageReport
+        {
+            TotalPromptTokens = 300_000,
+            CacheReadTokens = 0,
+            CacheCreationTokens = 100_000,
+            UncachedInputTokens = 300_000,
+            OutputTokens = 0
+        };
+
+        decimal cost = ModelPricingService.ComputeCost(pricing, new List<TokenUsageReport> { call });
+
+        // (200,000 x 10 + 100,000 x 10) / 1e6
+        Assert.Equal(3.00m, cost);
+    }
+
+    [Fact]
+    public void ComputeCostFromTotals_NoWriteRate_CostsCacheCreationAtTheInputRate()
+    {
+        var pricing = new ModelPricing(
+            InputPerMillion: 2.00m,
+            OutputPerMillion: 8.00m,
+            CachedInputPerMillion: 0.20m,
+            CacheWritePerMillion: null);
+
+        decimal cost = ModelPricingService.ComputeCostFromTotals(
+            pricing, totalPromptTokens: 1_000_000, totalOutputTokens: 0,
+            cacheReadTokens: 200_000, cacheCreationTokens: 300_000);
+
+        // 500,000 base x 2.00 + 200,000 read x 0.20 + 300,000 written x 2.00, per 1M tokens
+        Assert.Equal(1.00m + 0.04m + 0.60m, cost);
     }
 
     [Fact]
@@ -1258,8 +1349,8 @@ public class ModelPricingServiceTests
     [Fact]
     public void ComputeCost_ReportWithoutCacheCreation_IsExactlyTheUncachedInputFigure()
     {
-        // Google and the OpenAI Responses API report no cache-creation tokens at all, so for them the
-        // base-input bucket and the uncached figure coincide and costing is bit-identical. Flat rates, so
+        // For a call that reports no cache-creation tokens, the base-input bucket and the uncached
+        // figure coincide and costing is bit-identical. Flat rates, so
         // that the per-call path and the four-argument path are reading the same card.
         var pricing = new ModelPricing(
             InputPerMillion: 10.00m,

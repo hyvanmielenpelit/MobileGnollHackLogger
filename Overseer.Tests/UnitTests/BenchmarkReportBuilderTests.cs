@@ -882,6 +882,20 @@ public class BenchmarkReportBuilderTests
     }
 
     [Fact]
+    public void CacheCreationTokens_PrintZero_ForAnOpenAiRunFromTheHarnessThatRecordsCacheWrites()
+    {
+        var run = HarnessV6Run(ScoredAnswer(1, BenchmarkDifficulty.Simple, 25, 25));
+        run.HarnessVersion = "67";
+        run.TotalCacheReadTokens = 4102396;
+        run.TotalCacheCreationTokens = 0;
+
+        var report = BenchmarkReportBuilder.BuildMarkdownReport(run);
+
+        Assert.Contains("**Total Cache Creation Tokens:** 0", report);
+        Assert.DoesNotContain("not reported by this provider", report);
+    }
+
+    [Fact]
     public void CacheCreationTokens_PrintZero_WhenTheProviderDoesReportThem()
     {
         var run = HarnessV6Run(ScoredAnswer(1, BenchmarkDifficulty.Simple, 25, 25));

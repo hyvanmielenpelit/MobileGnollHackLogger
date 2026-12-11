@@ -691,6 +691,23 @@ describe('AdminBenchmarkComponent', () => {
       expect(el.textContent || '').toContain('n/a');
     });
 
+    it('should report Cache Creation as a number for an OpenAI run from harness 67 on, which records cache writes', () => {
+      ctx.monitor.activeRunDetail = {
+        id: 1,
+        suiteName: 'Suite',
+        status: 'Running',
+        testedModelProviderUsed: 'OpenAI',
+        harnessVersion: '67',
+        totalInputTokens: 0,
+        totalOutputTokens: 0,
+        totalCacheReadTokens: 50000,
+        totalCacheCreationTokens: 0,
+        answers: []
+      } as any;
+
+      expect(component.runCacheCreationUnreported).toBe(false);
+    });
+
     it('should report Cache Creation as a number for a provider that does report it', () => {
       ctx.monitor.activeRunDetail = {
         id: 1,

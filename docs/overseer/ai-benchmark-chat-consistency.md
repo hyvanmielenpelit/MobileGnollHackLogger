@@ -700,6 +700,7 @@ version the changelog cannot tell apart is marked conservative.
 | 56 | PA | Provider attempt ledger and failure attribution; answers ended by our time budget, governor or network are Failed, which the synthesis lists as excluded like ProviderError and which never carry text to grade. |
 | 64 | CI, G | wiki_overview joins the allowed tools, so the grader's tool line and the claim verifier's tool set change; wiki searches fail clearly on a query with no searchable words; limit warnings and one recovery call for an unfinished answer; the caps are the chat's defaults (150 tool calls, 22 rounds, 48 model calls, 1,800 s); pre-injected wiki context under Production; web search stays off. |
 | 65 | CI | get_item_stats reports exceptionality_eligible by the game's rule, so an ordinary weapon is eligible; the damage, armor and wand notes reach the right items; the ac_bonus note states how the entry stores the value, and a plain weapon no longer gets it. |
+| 67 | CA | OpenAI cache-write tokens are read from usage and costed at the cache-write rate; written tokens on a card with no write rate are costed at the input rate; nothing any model is sent changed. |
 
 `HarnessImpactLedger` itself is the complete list; versions 57 to 63 are classified there.
 
@@ -715,7 +716,7 @@ CA: runs stamped with one of those versions may still differ in those respects, 
 equal stamps are segmented there.
 
 **The CandidateAccounting flag** marks versions that changed how the candidate's tokens or cost are
-counted from what the provider reported (13, 18, 34). Work and cost are segmented across them, and no
+counted from what the provider reported (13, 18, 34, 67). Work and cost are segmented across them, and no
 repricing removes the break, because the counts themselves differ.
 
 **The ProviderErrorAccounting flag** marks versions that changed what counts as a provider error (56,

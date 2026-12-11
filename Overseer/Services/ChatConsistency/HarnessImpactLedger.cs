@@ -334,6 +334,8 @@ public static class HarnessImpactLedger
                 "get_item_stats reports exceptionality_eligible by the game's rule: an ordinary weapon is eligible, and the damage, armor and wand notes reach the right items; the ac_bonus note states how the entry stores the value, and a plain weapon no longer gets it."),
             new("66", CI,
                 "get_function_definition and search_definitions skip a prototype whose parameter list spans lines, so 103 GnollHack functions return their own body instead of the next function's, and the source_code_search pointer skips one too; the report_feedback guide asks for English reports and a symptom in a tool_problem subject, so the tool guides hash moves."),
+            new("67", CA,
+                "OpenAI cache-write tokens are read from usage and costed at the cache-write rate; written tokens on a card with no write rate are costed at the input rate; nothing any model is sent changed."),
         };
 
         return table.OrderBy(e => e.Number).ToList();

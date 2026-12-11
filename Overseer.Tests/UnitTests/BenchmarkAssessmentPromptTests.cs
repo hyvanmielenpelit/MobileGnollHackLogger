@@ -224,12 +224,12 @@ public class BenchmarkAssessmentPromptTests
     }
 
     [Fact]
-    public void HarnessVersion_IsSixtySix()
+    public void HarnessVersion_IsSixtySeven()
     {
-        // Harness 66: get_function_definition and search_definitions never take a prototype whose
-        // parameter list spans lines for the definition, and the report_feedback guide asks for
-        // English reports and a symptom in a tool_problem subject.
-        Assert.Equal("66", BenchmarkAssessmentPrompt.HarnessVersion);
+        // Harness 67: OpenAI cache-write tokens are read from usage and costed at the cache-write
+        // rate, and written tokens on a card with no write rate are costed at the input rate.
+        // Candidate and grader accounting only; nothing any model is sent changed.
+        Assert.Equal("67", BenchmarkAssessmentPrompt.HarnessVersion);
     }
 
     private static readonly IReadOnlyList<string> ConfiguredCandidateTools = new[]

@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Overseer.Controllers;
 using Overseer.Services.Tools;
 
@@ -22,10 +23,13 @@ public class OpenAiResponsesProvider : IAiProvider
     };
 
     private readonly IConfiguration _configuration;
+    private readonly ILogger<OpenAiResponsesProvider>? _logger;
+    private bool _warnedOf12HourCacheWrites;
 
-    public OpenAiResponsesProvider(IConfiguration configuration)
+    public OpenAiResponsesProvider(IConfiguration configuration, ILogger<OpenAiResponsesProvider>? logger = null)
     {
         _configuration = configuration;
+        _logger = logger;
     }
 
     public string ProviderName => "OpenAI";
@@ -482,12 +486,27 @@ public class OpenAiResponsesProvider : IAiProvider
                                     reasoningTokens = rtProp.GetInt32();
                                 }
                                 int uncached = Math.Max(0, inputTokens - cachedTokens);
+                                var writes = usageProp.TryGetProperty("input_tokens_details", out var writeDetailsProp)
+                                    ? ReadCacheWrites(writeDetailsProp)
+                                    : (Total: 0, Ttl30m: 0, Ttl12h: 0);
+                                int written = Math.Clamp(writes.Total, 0, uncached);
 
+                                if (writes.Ttl12h > 0 && !_warnedOf12HourCacheWrites)
+                                {
+                                    _warnedOf12HourCacheWrites = true;
+                                    _logger?.LogWarning(
+                                        "OpenAI reported {Ttl12hTokens} cache-write tokens with 12-hour retention on {ServedModel}; every cache write is costed at the 30-minute rate.",
+                                        writes.Ttl12h,
+                                        ReadStringProperty(respObj, "model") ?? "(unknown model)");
+                                }
+
+                                // UncachedInputTokens still includes the written tokens, as for Anthropic;
+                                // BillableUncachedInputTokens and the costing paths subtract them.
                                 var report = new TokenUsageReport
                                 {
                                     TotalPromptTokens = inputTokens,
                                     CacheReadTokens = cachedTokens,
-                                    CacheCreationTokens = 0,
+                                    CacheCreationTokens = written,
                                     UncachedInputTokens = uncached,
                                     OutputTokens = outputTokens,
                                     ReasoningTokens = reasoningTokens
@@ -504,7 +523,8 @@ public class OpenAiResponsesProvider : IAiProvider
                                     debugEvt = new ChatEvent
                                     {
                                         Type = "debug",
-                                        Data = $"[Main Chat - OpenAI] usage: input_tokens={inputTokens}, output_tokens={outputTokens}, cached_tokens={cachedTokens}, reasoning_tokens={reasoningTokens}"
+                                        Data = $"[Main Chat - OpenAI] usage: input_tokens={inputTokens}, output_tokens={outputTokens}, cached_tokens={cachedTokens}, reasoning_tokens={reasoningTokens}, cache_write_tokens={writes.Total}, ttl_30m={writes.Ttl30m}, ttl_12h={writes.Ttl12h}"
+                                            + (writes.Ttl12h > 0 ? " (12-hour cache writes are costed at the 30-minute rate)" : "")
                                     };
                                 }
                             }
@@ -901,18 +921,44 @@ public class OpenAiResponsesProvider : IAiProvider
         int output = ReadInt(usage, "output_tokens");
         int cached = usage.TryGetProperty("input_tokens_details", out var itd) && itd.ValueKind == JsonValueKind.Object ? ReadInt(itd, "cached_tokens") : 0;
         int reasoning = usage.TryGetProperty("output_tokens_details", out var otd) && otd.ValueKind == JsonValueKind.Object ? ReadInt(otd, "reasoning_tokens") : 0;
+        int uncached = Math.Max(0, input - cached);
+        int written = usage.TryGetProperty("input_tokens_details", out var writeDetails)
+            ? Math.Clamp(ReadCacheWrites(writeDetails).Total, 0, uncached)
+            : 0;
         return new TokenUsageReport
         {
             TotalPromptTokens = input,
             CacheReadTokens = cached,
-            CacheCreationTokens = 0,
-            UncachedInputTokens = Math.Max(0, input - cached),
+            CacheCreationTokens = written,
+            UncachedInputTokens = uncached,
             OutputTokens = output,
             ReasoningTokens = reasoning
         };
+    }
 
-        static int ReadInt(JsonElement obj, string name) =>
-            obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : 0;
+    /// <summary>The named property as an int, or 0 when it is absent, not a number or out of range.</summary>
+    private static int ReadInt(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : 0;
+
+    /// <summary>
+    /// The cache-write counts in <c>usage.input_tokens_details</c>, as reported and unclamped:
+    /// <c>cache_write_tokens</c> and its split by retention. Without the split, every write is counted
+    /// as a 30-minute write, the default retention and the only one Overseer requests.
+    /// </summary>
+    private static (int Total, int Ttl30m, int Ttl12h) ReadCacheWrites(JsonElement inputTokensDetails)
+    {
+        if (inputTokensDetails.ValueKind != JsonValueKind.Object)
+        {
+            return (0, 0, 0);
+        }
+
+        int total = ReadInt(inputTokensDetails, "cache_write_tokens");
+        if (inputTokensDetails.TryGetProperty("cache_write_tokens_details", out var details) &&
+            details.ValueKind == JsonValueKind.Object)
+        {
+            return (total, ReadInt(details, "ttl_30m_tokens"), ReadInt(details, "ttl_12h_tokens"));
+        }
+        return (total, total, 0);
     }
 
     public string? ParseTitleResponse(JsonElement root)

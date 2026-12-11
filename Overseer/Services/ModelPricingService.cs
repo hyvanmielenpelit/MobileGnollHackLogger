@@ -520,9 +520,10 @@ public class ModelPricingService
         }
 
         decimal cacheWrite = 0m;
-        if (cacheCreationTokens > 0 && pricing.CacheWritePerMillion.HasValue)
+        if (cacheCreationTokens > 0)
         {
-            cacheWrite = (cacheCreationTokens / 1_000_000m) * pricing.CacheWritePerMillion.Value;
+            decimal cacheWriteRate = pricing.CacheWritePerMillion ?? pricing.InputPerMillion;
+            cacheWrite = (cacheCreationTokens / 1_000_000m) * cacheWriteRate;
         }
 
         return new ModelCostBreakdown(uncachedInput, cacheRead, cacheWrite, output, 0m);
@@ -565,7 +566,8 @@ public class ModelPricingService
             // The surcharge applies to the full request — input, cached input, cache writes and output
             // alike — not only to the tokens above the threshold. A null CacheWritePerMillion on the
             // long-context card falls back to the base rate, which is what a provider page that does not
-            // mention cache writes is saying.
+            // mention cache writes is saying; with no write rate on either card, the long-context input
+            // rate applies.
             var card = longContext
                 ? pricing with
                   {

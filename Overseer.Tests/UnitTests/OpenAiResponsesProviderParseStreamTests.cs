@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Overseer.Services;
 using Overseer.Services.Providers;
 using Xunit;
@@ -352,5 +353,147 @@ public class OpenAiResponsesProviderParseStreamTests
         var events = await ParseAsync(sse);
 
         Assert.Equal("A", string.Concat(Chunks(events)));
+    }
+
+    private static async Task<List<ChatEvent>> ParseAsync(string sse, OpenAiResponsesProvider provider)
+    {
+        using var response = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(sse, System.Text.Encoding.UTF8, "text/event-stream")
+        };
+
+        var events = new List<ChatEvent>();
+        await foreach (var evt in provider.ParseStreamAsync(response, showDebugLog: true, CancellationToken.None))
+        {
+            events.Add(evt);
+        }
+        return events;
+    }
+
+    /// <summary>One response.completed event whose usage carries the given input_tokens_details JSON.</summary>
+    private static string CompletedWithUsage(string inputTokensDetailsJson, int inputTokens = 12000)
+    {
+        return "event: response.completed\n" +
+            "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_usage\",\"model\":\"gpt-6.3-astra\",\"status\":\"completed\"," +
+            "\"usage\":{\"input_tokens\":" + inputTokens + ",\"output_tokens\":300," +
+            "\"input_tokens_details\":" + inputTokensDetailsJson + "," +
+            "\"output_tokens_details\":{\"reasoning_tokens\":0}}}}\n\n";
+    }
+
+    private static TokenUsageReport UsageOf(List<ChatEvent> events)
+        => Assert.Single(events, e => e.Type == "usage").UsageReport!;
+
+    private static string UsageDebugLine(List<ChatEvent> events)
+        => Assert.Single(events, e => e.Type == "debug" && e.Data.StartsWith("[Main Chat - OpenAI] usage:")).Data;
+
+    [Fact]
+    public async Task ParseStreamAsync_CacheWritesWithRetentionSplit_AreCountedAsCacheCreation()
+    {
+        var sse = CompletedWithUsage(
+            "{\"cached_tokens\":4000,\"cache_write_tokens\":7000,\"cache_write_tokens_details\":{\"ttl_30m_tokens\":7000,\"ttl_12h_tokens\":0}}");
+
+        var events = await ParseAsync(sse);
+
+        var usage = UsageOf(events);
+        Assert.Equal(7000, usage.CacheCreationTokens);
+        Assert.Equal(4000, usage.CacheReadTokens);
+        Assert.Equal(8000, usage.UncachedInputTokens);
+        Assert.Equal(1000, usage.BillableUncachedInputTokens);
+        Assert.EndsWith("cache_write_tokens=7000, ttl_30m=7000, ttl_12h=0", UsageDebugLine(events));
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_CacheWritesWithoutRetentionSplit_AreCountedAsThirtyMinuteWrites()
+    {
+        var sse = CompletedWithUsage("{\"cached_tokens\":4000,\"cache_write_tokens\":7000}");
+
+        var events = await ParseAsync(sse);
+
+        var usage = UsageOf(events);
+        Assert.Equal(7000, usage.CacheCreationTokens);
+        Assert.Equal(4000, usage.CacheReadTokens);
+        Assert.Equal(8000, usage.UncachedInputTokens);
+        Assert.Equal(1000, usage.BillableUncachedInputTokens);
+        Assert.EndsWith("ttl_30m=7000, ttl_12h=0", UsageDebugLine(events));
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_UsageWithoutCacheWrites_HasNoCacheCreation()
+    {
+        var sse = CompletedWithUsage("{\"cached_tokens\":4000}");
+
+        var events = await ParseAsync(sse);
+
+        var usage = UsageOf(events);
+        Assert.Equal(0, usage.CacheCreationTokens);
+        Assert.Equal(8000, usage.BillableUncachedInputTokens);
+        Assert.EndsWith("cache_write_tokens=0, ttl_30m=0, ttl_12h=0", UsageDebugLine(events));
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_TwelveHourCacheWrites_AreCountedAndNamedOnTheDebugLine()
+    {
+        var sse = CompletedWithUsage(
+            "{\"cached_tokens\":4000,\"cache_write_tokens\":7000,\"cache_write_tokens_details\":{\"ttl_30m_tokens\":3000,\"ttl_12h_tokens\":4000}}");
+
+        var events = await ParseAsync(sse);
+
+        Assert.Equal(7000, UsageOf(events).CacheCreationTokens);
+        string line = UsageDebugLine(events);
+        Assert.Contains("ttl_30m=3000, ttl_12h=4000", line);
+        Assert.Contains("12-hour cache writes are costed at the 30-minute rate", line);
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_TwelveHourCacheWrites_LogOneWarningPerProviderInstance()
+    {
+        var logger = new RecordingLogger();
+        var provider = new OpenAiResponsesProvider(CreateConfig(), logger);
+        var sse = CompletedWithUsage(
+            "{\"cached_tokens\":4000,\"cache_write_tokens\":7000,\"cache_write_tokens_details\":{\"ttl_30m_tokens\":3000,\"ttl_12h_tokens\":4000}}");
+
+        await ParseAsync(sse, provider);
+        await ParseAsync(sse, provider);
+
+        var warning = Assert.Single(logger.Entries);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, warning.Level);
+        Assert.Contains("gpt-6.3-astra", warning.Message);
+        Assert.Contains("4000", warning.Message);
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_CacheWritesAboveTheUncachedInput_AreClamped()
+    {
+        var sse = CompletedWithUsage("{\"cached_tokens\":4000,\"cache_write_tokens\":9000}");
+
+        var events = await ParseAsync(sse);
+
+        var usage = UsageOf(events);
+        Assert.Equal(8000, usage.CacheCreationTokens);
+        Assert.Equal(0, usage.BillableUncachedInputTokens);
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_CacheWritesAsAString_AreIgnored()
+    {
+        var sse = CompletedWithUsage("{\"cached_tokens\":4000,\"cache_write_tokens\":\"7000\"}");
+
+        var events = await ParseAsync(sse);
+
+        Assert.Equal(0, UsageOf(events).CacheCreationTokens);
+    }
+
+    private sealed class RecordingLogger : ILogger<OpenAiResponsesProvider>
+    {
+        public List<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception)));
+        }
     }
 }

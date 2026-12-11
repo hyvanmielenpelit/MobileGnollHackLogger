@@ -84,6 +84,31 @@ public class ProviderTitleUsageTests
     }
 
     [Fact]
+    public void OpenAiResponses_ReadsCacheWriteTokens()
+    {
+        const string json = """
+            {
+              "id": "resp_02",
+              "object": "response",
+              "status": "completed",
+              "usage": {
+                "input_tokens": 900,
+                "input_tokens_details": { "cached_tokens": 512, "cache_write_tokens": 300 },
+                "output_tokens": 70,
+                "total_tokens": 970
+              }
+            }
+            """;
+
+        var usage = Parse(new OpenAiResponsesProvider(Config()), json);
+
+        Assert.NotNull(usage);
+        Assert.Equal(300, usage!.CacheCreationTokens);
+        Assert.Equal(388, usage.UncachedInputTokens);
+        Assert.Equal(88, usage.BillableUncachedInputTokens);
+    }
+
+    [Fact]
     public void OpenAiResponses_WithoutDetails_ReadsZeroCachedAndReasoningTokens()
     {
         var usage = Parse(new OpenAiResponsesProvider(Config()), """{ "usage": { "input_tokens": 40, "output_tokens": 5 } }""");

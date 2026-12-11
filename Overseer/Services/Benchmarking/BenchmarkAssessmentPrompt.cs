@@ -869,8 +869,13 @@ public static class BenchmarkAssessmentPrompt
     ///     report_feedback guide asks for reports in English and for a symptom in a tool_problem subject.
     ///     ScoringMethodVersion stays 14; ToolGuidesSha256 moves with the report_feedback guide;
     ///     CandidateSystemPromptSha256 does not move.
+    /// v67: OpenAI cache-write tokens (usage.input_tokens_details.cache_write_tokens) are read into
+    ///     CacheCreationTokens and costed at the catalog's cache-write rate, where they were costed at the
+    ///     input rate; written tokens on a card with no write rate are costed at the input rate, where they
+    ///     cost nothing. Candidate and grader accounting only: nothing any model is sent changed.
+    ///     ScoringMethodVersion stays 14; ToolGuidesSha256 and CandidateSystemPromptSha256 do not move.
     /// </summary>
-    public const string HarnessVersion = "66";
+    public const string HarnessVersion = "67";
 
     /// <summary>
     /// The complete per-question assessor prompt in the order a grader reads it:
