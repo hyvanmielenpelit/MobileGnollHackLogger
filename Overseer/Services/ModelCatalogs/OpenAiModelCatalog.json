@@ -404,6 +404,32 @@
         "note": "Ultrafast promotional pricing (3x Standard) through 2027-02-28."
       }
     }
+  },
+  {
+    "prefixes": ["gpt-6.3-astra"],
+    "displayName": "GPT-6.3 Astra",
+    "releaseDate": "2026-12-11",
+    "thinkingLevels": ["low", "medium", "high", "xhigh", "max"],
+    "reasoningModes": [],
+    "reasoningSummaries": ["auto", "concise", "detailed"],
+    "serviceTiers": ["auto", "default", "priority", "fast"],
+    "contextWindowSize": 1050000,
+    "maxOutputTokens": 128000,
+    "pricing": {
+      "inputPerMillion": 8.00,
+      "outputPerMillion": 40.00,
+      "cachedInputPerMillion": 0.40,
+      "cacheWritePerMillion": 10.00,
+      "asOf": "2026-12-11",
+      "longContext": {
+        "thresholdInputTokens": 272000,
+        "inputPerMillion": 16.00,
+        "outputPerMillion": 60.00,
+        "cachedInputPerMillion": 0.80,
+        "cacheWritePerMillion": 20.00
+      },
+      "serviceTierMultipliers": { "batch": 0.5, "priority": 2.0, "fast": 2.0 }
+    }
   }
 ]
 
