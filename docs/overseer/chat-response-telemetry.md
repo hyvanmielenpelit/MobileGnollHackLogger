@@ -37,6 +37,15 @@ Overseer calculates the cost of an assistant response on a **whole-turn basis**,
 > [!IMPORTANT]
 > **Whole-Turn vs. Final-Call**: Overseer deliberately does **not** cost from `runResult.LastPromptTokens` or `runResult.LastOutputTokens`. Those metrics reflect only the final model call in a multi-turn tool loop and exist solely to measure the remaining context window. In a turn with 5–10 tool iterations, costing only the final call would understate the actual compute cost by a large factor. The whole-turn token counts match the figures passed to `SystemAiConfigService.RecordUsageAsync`.
 
+> [!WARNING]
+> **Known gap: Gemini 4 cache-write tokens.**
+> - **What is missing:** from 2027-01-12 Google bills cache writes on every Gemini 4 model at 1.25× the input rate (the catalog's `scheduledChange` carries the rate), but Gemini's `usageMetadata` reports no cache-write token count. `GoogleProvider` therefore sets `CacheCreationTokens = 0`, and those writes cost 0.
+> - **Why:** the count is not estimated from the uncached prompt tokens, by decision of 2026-12-11; the catalog's rule is to omit what is not published rather than guess.
+> - **What closes it:** any one of these — a write-count field appears in the `generateContent` `UsageMetadata` reference; one appears in the `python-genai` or `js-genai` usage-metadata types; or the `[Main Chat - Google] unrecognized usage fields:` debug line shows one on a Gemini 4 call.
+> - **What to do then:** the checklist in the `overseer_adding_ai_models` skill, § *Pending: Gemini 4 cache-write token count*.
+>
+> Until then, Gemini 4 costs, per-user budgets and GnollBench candidate costs run low on written input, by up to 25% of the input cost of the written tokens. Closing the gap raises Gemini 4 costs with no change to the chat itself, so a Chat Consistency reading across that point treats it as a price change.
+
 ### Pricing Resolution Precedence
 
 When a chat turn completes, `ModelPricingService` resolves pricing in priority order:

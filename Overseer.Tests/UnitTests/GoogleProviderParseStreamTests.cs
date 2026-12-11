@@ -103,6 +103,64 @@ public class GoogleProviderParseStreamTests
     }
 
     [Fact]
+    public async Task ParseStreamAsync_WithUnknownUsageField_EmitsUnrecognizedFieldsDebugEvent()
+    {
+        var provider = CreateProvider();
+        var sse = "data: {\"candidates\": [{\"finishReason\": \"STOP\", \"content\": {\"parts\": [{\"text\": \"Done\"}]}}], \"usageMetadata\": {\"promptTokenCount\": 120, \"candidatesTokenCount\": 45, \"totalTokenCount\": 165, \"cacheWriteTokenCount\": 80, \"newDetails\": [{\"modality\": \"TEXT\", \"tokenCount\": 80}]}}\n\n";
+        using var response = CreateSseResponse(sse);
+
+        var events = new List<ChatEvent>();
+        await foreach (var evt in provider.ParseStreamAsync(response, showDebugLog: true, CancellationToken.None))
+        {
+            events.Add(evt);
+        }
+
+        var debugEvents = events.Where(e => e.Type == "debug").Select(e => e.Data ?? "").ToList();
+        Assert.Contains(debugEvents, d => d == "[Main Chat - Google] unrecognized usage fields: cacheWriteTokenCount=80, newDetails=[{\"modality\": \"TEXT\", \"tokenCount\": 80}]");
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_WithOnlyKnownUsageFields_EmitsNoUnrecognizedFieldsDebugEvent()
+    {
+        var provider = CreateProvider();
+        var sse = "data: {\"candidates\": [{\"finishReason\": \"STOP\", \"content\": {\"parts\": [{\"text\": \"Done\"}]}}], \"usageMetadata\": {"
+            + "\"promptTokenCount\": 120, \"candidatesTokenCount\": 45, \"totalTokenCount\": 195, \"cachedContentTokenCount\": 10, "
+            + "\"thoughtsTokenCount\": 30, \"toolUsePromptTokenCount\": 5, "
+            + "\"promptTokensDetails\": [{\"modality\": \"TEXT\", \"tokenCount\": 120}], "
+            + "\"cacheTokensDetails\": [{\"modality\": \"TEXT\", \"tokenCount\": 10}], "
+            + "\"candidatesTokensDetails\": [{\"modality\": \"TEXT\", \"tokenCount\": 45}], "
+            + "\"toolUsePromptTokensDetails\": [{\"modality\": \"TEXT\", \"tokenCount\": 5}], "
+            + "\"serviceTier\": \"standard\", \"trafficType\": \"ON_DEMAND\"}}\n\n";
+        using var response = CreateSseResponse(sse);
+
+        var events = new List<ChatEvent>();
+        await foreach (var evt in provider.ParseStreamAsync(response, showDebugLog: true, CancellationToken.None))
+        {
+            events.Add(evt);
+        }
+
+        var debugEvents = events.Where(e => e.Type == "debug").Select(e => e.Data ?? "").ToList();
+        Assert.Contains(debugEvents, d => d.StartsWith("[Main Chat - Google] usage: ", StringComparison.Ordinal));
+        Assert.DoesNotContain(debugEvents, d => d.Contains("unrecognized usage fields", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_WithUnknownUsageFieldAndDebugDisabled_EmitsNoUnrecognizedFieldsDebugEvent()
+    {
+        var provider = CreateProvider();
+        var sse = "data: {\"candidates\": [{\"finishReason\": \"STOP\", \"content\": {\"parts\": [{\"text\": \"Done\"}]}}], \"usageMetadata\": {\"promptTokenCount\": 120, \"candidatesTokenCount\": 45, \"cacheWriteTokenCount\": 80}}\n\n";
+        using var response = CreateSseResponse(sse);
+
+        var events = new List<ChatEvent>();
+        await foreach (var evt in provider.ParseStreamAsync(response, showDebugLog: false, CancellationToken.None))
+        {
+            events.Add(evt);
+        }
+
+        Assert.DoesNotContain(events, e => e.Type == "debug" && (e.Data ?? "").Contains("unrecognized usage fields", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ParseStreamAsync_WithChunksAndThoughts_EmitsContentAndProviderHistory()
     {
         var provider = CreateProvider();

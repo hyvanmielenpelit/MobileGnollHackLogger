@@ -122,8 +122,9 @@ public class GoogleProvider : IAiProvider
         bool cacheConversationTail = true,
         bool disablePromptCache = false)
     {
-        // disablePromptCache has nothing to switch off here: no explicit Gemini cache is requested,
-        // and implicit caching cannot be disabled per request.
+        // disablePromptCache sends cacheControl.mode = OFF, which stops this request writing to Gemini's
+        // implicit cache; cached reads of prefixes other requests wrote stay possible. No explicit cache
+        // is ever requested.
         var (systemParts, extraSystemParts, contents) = ExtractSystemAndContents(messageHistory);
 
         // Key insertion order is the serialization order, and it is the whole point of this
@@ -182,6 +183,11 @@ public class GoogleProvider : IAiProvider
         if (!string.IsNullOrEmpty(serviceTier) && !string.Equals(serviceTier, "none", StringComparison.OrdinalIgnoreCase))
         {
             req["service_tier"] = serviceTier;
+        }
+
+        if (disablePromptCache)
+        {
+            req["cacheControl"] = new { mode = "OFF" };
         }
 
         req["contents"] = contents;
@@ -421,6 +427,7 @@ public class GoogleProvider : IAiProvider
                         {
                             TotalPromptTokens = promptTokens,
                             CacheReadTokens = cachedTokens,
+                            // Gemini reports no cache-write count; Gemini 4 writes (billed from 2027-01-12) cost 0 until it does. See docs/overseer/chat-response-telemetry.md.
                             CacheCreationTokens = 0,
                             UncachedInputTokens = uncached,
                             // candidatesTokenCount excludes thoughtsTokenCount; both are billed at the output rate.
@@ -434,6 +441,12 @@ public class GoogleProvider : IAiProvider
                             string thoughtTokensStr = thoughtTokens > 0 ? $", thought_tokens={thoughtTokens}" : "";
                             string cachedTokensStr = cachedTokens > 0 ? $", cached_tokens={cachedTokens}" : "";
                             debugEvts.Add(new ChatEvent { Type = "debug", Data = $"[Main Chat - Google] usage: prompt_tokens={promptTokens}, output_tokens={outputTokens}, total_tokens={totalTokens}{thoughtTokensStr}{cachedTokensStr}" });
+
+                            var unrecognized = DescribeUnrecognizedUsageFields(usageProp);
+                            if (unrecognized != null)
+                            {
+                                debugEvts.Add(new ChatEvent { Type = "debug", Data = $"[Main Chat - Google] unrecognized usage fields: {unrecognized}" });
+                            }
                         }
                     }
                 }
@@ -473,6 +486,44 @@ public class GoogleProvider : IAiProvider
         }
 
         yield return new ChatEvent { Type = "call_meta", CallMeta = meta };
+    }
+
+    /// <summary>The <c>usageMetadata</c> properties this provider recognizes.</summary>
+    private static readonly HashSet<string> KnownUsageMetadataFields = new(StringComparer.Ordinal)
+    {
+        "promptTokenCount",
+        "candidatesTokenCount",
+        "totalTokenCount",
+        "cachedContentTokenCount",
+        "thoughtsTokenCount",
+        "toolUsePromptTokenCount",
+        "promptTokensDetails",
+        "cacheTokensDetails",
+        "candidatesTokensDetails",
+        "toolUsePromptTokensDetails",
+        "serviceTier",
+        "trafficType"
+    };
+
+    /// <summary>
+    /// Every <c>usageMetadata</c> property outside <see cref="KnownUsageMetadataFields"/> as
+    /// <c>name=rawValue</c>, comma-separated, or null when there is none. <c>usageMetadata</c> holds only
+    /// counts and enums, never prompt text, so the result is safe to log.
+    /// </summary>
+    private static string? DescribeUnrecognizedUsageFields(JsonElement usage)
+    {
+        if (usage.ValueKind != JsonValueKind.Object) return null;
+
+        var parts = new List<string>();
+        foreach (var property in usage.EnumerateObject())
+        {
+            if (!KnownUsageMetadataFields.Contains(property.Name))
+            {
+                parts.Add($"{property.Name}={property.Value.GetRawText()}");
+            }
+        }
+
+        return parts.Count > 0 ? string.Join(", ", parts) : null;
     }
 
     /// <summary>Finish reasons with which Gemini declines to answer rather than ending normally.</summary>
@@ -837,6 +888,7 @@ public class GoogleProvider : IAiProvider
         {
             TotalPromptTokens = prompt,
             CacheReadTokens = cached,
+            // Gemini reports no cache-write count; Gemini 4 writes (billed from 2027-01-12) cost 0 until it does. See docs/overseer/chat-response-telemetry.md.
             CacheCreationTokens = 0,
             UncachedInputTokens = Math.Max(0, prompt - cached),
             OutputTokens = candidates + thoughts,

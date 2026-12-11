@@ -454,6 +454,7 @@ public class ModelPricingServiceTests
                 Assert.NotNull(before);
                 Assert.Equal(entry.Pricing!.InputPerMillion, before.InputPerMillion);
                 Assert.Equal(entry.Pricing.OutputPerMillion, before.OutputPerMillion);
+                Assert.Equal(entry.Pricing.CacheWritePerMillion, before.CacheWritePerMillion);
                 Assert.False(before.ScheduleElapsed);
 
                 var onDate = service.ResolveDefault(provider, entry.Prefixes[0], scheduled.EffectiveFrom);
@@ -461,6 +462,7 @@ public class ModelPricingServiceTests
                 // A schedule that names no rates leaves the base rates in force.
                 Assert.Equal(scheduled.InputPerMillion ?? entry.Pricing.InputPerMillion, onDate.InputPerMillion);
                 Assert.Equal(scheduled.OutputPerMillion ?? entry.Pricing.OutputPerMillion, onDate.OutputPerMillion);
+                Assert.Equal(scheduled.CacheWritePerMillion ?? entry.Pricing.CacheWritePerMillion, onDate.CacheWritePerMillion);
                 Assert.True(onDate.ScheduleElapsed);
 
                 foreach (var (key, value) in scheduled.ServiceTierMultipliers ?? new Dictionary<string, decimal>())
@@ -480,8 +482,29 @@ public class ModelPricingServiceTests
     }
 
     // ---------------------------------------------------------------------------------------------
-    // What a scheduled change may name: base rates, tier multipliers, a long-context card.
+    // What a scheduled change may name: base rates, cache rates, tier multipliers, a long-context card.
     // ---------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void ParseScheduled_CacheWriteOnly_Parses()
+    {
+        var parsed = ModelPricingService.ParseScheduled(new ModelCatalogScheduledPricing
+        {
+            EffectiveFrom = "2027-01-12",
+            CacheWritePerMillion = 3.75m,
+            Note = "Paid cache writes (1.25x input) from 2027-01-12"
+        });
+
+        Assert.NotNull(parsed);
+        Assert.Equal(new DateOnly(2027, 1, 12), parsed.EffectiveFrom);
+        Assert.Null(parsed.InputPerMillion);
+        Assert.Null(parsed.OutputPerMillion);
+        Assert.Null(parsed.CachedInputPerMillion);
+        Assert.Equal(3.75m, parsed.CacheWritePerMillion);
+        Assert.Null(parsed.ServiceTierMultipliers);
+        Assert.Null(parsed.LongContext);
+        Assert.True(ModelPricingService.ScheduleAffects(parsed, null));
+    }
 
     [Fact]
     public void ParseScheduled_TierOnly_ParsesWithNoRates()

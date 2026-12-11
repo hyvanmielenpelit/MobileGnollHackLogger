@@ -364,4 +364,51 @@ public class GoogleProviderRequestBodyTests
         Assert.Equal(1, parts.GetArrayLength());
         Assert.Equal("Answer now.", parts[0].GetProperty("text").GetString());
     }
+
+    // ---------------------------------------------------------------------------------------
+    // Confidential sessions: disablePromptCache turns off Gemini cache writes for the request.
+    // ---------------------------------------------------------------------------------------
+
+    private static JsonDocument SerializeCacheControlBody(GoogleProvider provider, bool disablePromptCache)
+    {
+        var prepared = provider.PrepareMessageHistory(new List<object>
+        {
+            new { role = "system", content = "sys" },
+            new { role = "user", content = "hi" }
+        });
+
+        var body = provider.BuildChatRequestBody(
+            modelId: "gemini-4-neon",
+            messageHistory: prepared,
+            maxOutputTokens: 4096,
+            thinkingLevel: null,
+            requestTools: new ToolsForRequest(),
+            serviceTier: "priority",
+            disablePromptCache: disablePromptCache);
+
+        return JsonDocument.Parse(JsonSerializer.Serialize(body));
+    }
+
+    [Fact]
+    public void BuildChatRequestBody_DisablePromptCache_SendsCacheControlOffBeforeContents()
+    {
+        using var doc = SerializeCacheControlBody(CreateProvider(), disablePromptCache: true);
+        var root = doc.RootElement;
+
+        Assert.Equal("OFF", root.GetProperty("cacheControl").GetProperty("mode").GetString());
+
+        var keys = new List<string>();
+        foreach (var property in root.EnumerateObject()) keys.Add(property.Name);
+        Assert.Equal("contents", keys[^1]);
+        Assert.Equal("cacheControl", keys[^2]);
+        Assert.True(keys.IndexOf("service_tier") < keys.IndexOf("cacheControl"));
+    }
+
+    [Fact]
+    public void BuildChatRequestBody_PromptCacheEnabled_SendsNoCacheControl()
+    {
+        using var doc = SerializeCacheControlBody(CreateProvider(), disablePromptCache: false);
+
+        Assert.False(doc.RootElement.TryGetProperty("cacheControl", out _));
+    }
 }

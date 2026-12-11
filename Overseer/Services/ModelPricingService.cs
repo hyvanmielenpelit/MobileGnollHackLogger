@@ -313,7 +313,14 @@ public class ModelPricingService
 
         var longContext = ToLongContext(source.LongContext);
 
-        if (!source.InputPerMillion.HasValue && tiers == null && longContext == null) return null;
+        if (!source.InputPerMillion.HasValue
+            && !source.CachedInputPerMillion.HasValue
+            && !source.CacheWritePerMillion.HasValue
+            && tiers == null
+            && longContext == null)
+        {
+            return null;
+        }
 
         return new ScheduledPricingChange(
             effectiveFrom,

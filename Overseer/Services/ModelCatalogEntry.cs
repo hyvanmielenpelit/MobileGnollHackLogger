@@ -67,8 +67,8 @@ public class ModelCatalogLongContextPricing
 /// happens to re-read a pricing page — silently, because nothing is wrong enough to fail.
 ///
 /// One change per entry, not a queue: no provider publishes two. It names only what changes on its
-/// date — the base rates (input and output together), tier multipliers, the long-context card, or any
-/// mix of them — and leaves the rest as the base card has it.
+/// date — the base rates (input and output together), cache rates, tier multipliers, the long-context
+/// card, or any mix of them — and leaves the rest as the base card has it.
 /// </summary>
 public class ModelCatalogScheduledPricing
 {

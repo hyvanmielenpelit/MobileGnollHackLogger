@@ -121,17 +121,15 @@
     "contextWindowSize": 1048576,
     "maxOutputTokens": 65536,
     "pricing": {
-      "inputPerMillion": 2.00,
-      "outputPerMillion": 10.00,
-      "cachedInputPerMillion": 0.10,
-      "asOf": "2026-10-13",
+      "inputPerMillion": 4.00,
+      "outputPerMillion": 20.00,
+      "cachedInputPerMillion": 0.20,
+      "asOf": "2026-12-11",
       "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 },
       "scheduledChange": {
-        "effectiveFrom": "2026-12-01",
-        "inputPerMillion": 4.00,
-        "outputPerMillion": 20.00,
-        "cachedInputPerMillion": 0.20,
-        "note": "Launch pricing through 2026-11-30"
+        "effectiveFrom": "2027-01-12",
+        "cacheWritePerMillion": 5.00,
+        "note": "Paid cache writes (1.25x input) from 2027-01-12"
       }
     }
   },
@@ -143,17 +141,15 @@
     "contextWindowSize": 1048576,
     "maxOutputTokens": 65536,
     "pricing": {
-      "inputPerMillion": 2.00,
-      "outputPerMillion": 10.00,
-      "cachedInputPerMillion": 0.10,
-      "asOf": "2026-11-10",
+      "inputPerMillion": 4.00,
+      "outputPerMillion": 20.00,
+      "cachedInputPerMillion": 0.20,
+      "asOf": "2026-12-11",
       "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 },
       "scheduledChange": {
-        "effectiveFrom": "2026-12-01",
-        "inputPerMillion": 4.00,
-        "outputPerMillion": 20.00,
-        "cachedInputPerMillion": 0.20,
-        "note": "Introductory pricing through 2026-11-30"
+        "effectiveFrom": "2027-01-12",
+        "cacheWritePerMillion": 5.00,
+        "note": "Paid cache writes (1.25x input) from 2027-01-12"
       }
     }
   },
@@ -169,7 +165,12 @@
       "outputPerMillion": 7.50,
       "cachedInputPerMillion": 0.075,
       "asOf": "2026-11-12",
-      "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 }
+      "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 },
+      "scheduledChange": {
+        "effectiveFrom": "2027-01-12",
+        "cacheWritePerMillion": 1.875,
+        "note": "Paid cache writes (1.25x input) from 2027-01-12"
+      }
     }
   },
   {
@@ -184,7 +185,12 @@
       "outputPerMillion": 15.00,
       "cachedInputPerMillion": 0.15,
       "asOf": "2026-11-19",
-      "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 }
+      "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 },
+      "scheduledChange": {
+        "effectiveFrom": "2027-01-12",
+        "cacheWritePerMillion": 3.75,
+        "note": "Paid cache writes (1.25x input) from 2027-01-12"
+      }
     }
   }
 ]

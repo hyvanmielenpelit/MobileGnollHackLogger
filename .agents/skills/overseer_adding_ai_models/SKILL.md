@@ -76,11 +76,11 @@ Published list rates are declared per 1,000,000 tokens. **All catalog prices are
 - `inputPerMillion` (decimal, required): Price per 1M uncached input tokens.
 - `outputPerMillion` (decimal, required): Price per 1M output tokens.
 - `cachedInputPerMillion` (decimal, optional): Price per 1M cached prompt tokens. If omitted, prompt cache reads are costed at `inputPerMillion`.
-- `cacheWritePerMillion` (decimal, optional): Price per 1M cache creation/write tokens (e.g. Anthropic). If omitted or null, cache write cost is omitted.
+- `cacheWritePerMillion` (decimal, optional): Price per 1M cache creation/write tokens (e.g. Anthropic). If omitted or null, cache write cost is omitted. Gemini 4: 1.25× input from 2027-01-12 (`scheduledChange`); written tokens are not yet reported, see *Pending: Gemini 4 cache-write token count* below.
 - `asOf` (string, required if pricing is present): ISO date (`YYYY-MM-DD`) when published list pricing was verified. Ensures operators know how fresh the pricing metadata is.
 
-A `scheduledChange` names only what changes on its date — base rates, tier multipliers, the
-long-context card, or any mix — and leaves the rest as the base card has it. See
+A `scheduledChange` names only what changes on its date — base rates, cache rates alone, tier
+multipliers, the long-context card, or any mix — and leaves the rest as the base card has it. See
 `docs/overseer/adding-ai-models.md` § *Conditional Rate Cards*.
 
 ## Per-Provider Conventions
@@ -256,6 +256,35 @@ Pricing is part of the catalog entry, in its `pricing` object (see § The `prici
 There is no pricing configuration section. The conditional rate cards (`longContext`,
 `serviceTierMultipliers`, `scheduledChange`) are documented in
 `docs/overseer/adding-ai-models.md` § *Optional: Configure Token Pricing*.
+
+### Pending: Gemini 4 cache-write token count
+
+- **What is missing.** From 2027-01-12 Google bills cache writes on every Gemini 4 model at 1.25×
+  the input rate, and each Gemini 4 entry carries that rate in its `scheduledChange`. But Gemini's
+  `usageMetadata` reports no cache-write token count, so `GoogleProvider` sets
+  `CacheCreationTokens = 0` and those writes cost 0.
+- **Why.** By decision of 2026-12-11 the count is not estimated (for example from the uncached
+  prompt tokens). The catalog's rule is to omit what is not published rather than guess.
+- **What starts the work.** Any one of these:
+  - a write-count field appears in the `generateContent` `UsageMetadata` reference;
+  - a write-count field appears in the `python-genai` or `js-genai` usage-metadata types;
+  - the `[Main Chat - Google] unrecognized usage fields:` debug line shows one on a Gemini 4 call.
+- **What to do then** (follow-up round A of `gemini4_cache_write_pricing`, a planned change):
+  - [ ] Confirm the field's name, and whether Google documents written tokens as a subset of
+        `promptTokenCount`.
+  - [ ] Read the field into `CacheCreationTokens` in both `GoogleProvider` usage parsers, the
+        streaming parser and `ParseTitleUsage`.
+  - [ ] If written tokens are a subset of `promptTokenCount`, set
+        `UncachedInputTokens = Math.Max(0, prompt - cached - written)`; otherwise keep
+        `prompt - cached`.
+  - [ ] Add the field to the `[Main Chat - Google] usage:` debug line and to
+        `KnownUsageMetadataFields`.
+  - [ ] Test both parsers, including a response without the field (writes = 0) and the rule that
+        the token buckets never sum to more than `TotalPromptTokens`.
+  - [ ] Re-read the Gemini API pricing page and update each Gemini 4 entry's `asOf`.
+  - [ ] Remove the comment at both `CacheCreationTokens = 0` sites, the *Known gap* callout in
+        `docs/overseer/chat-response-telemetry.md` § 2, the "not yet costed" note in
+        `docs/overseer/adding-ai-models.md`, and this section.
 
 ## Renaming a Model
 
