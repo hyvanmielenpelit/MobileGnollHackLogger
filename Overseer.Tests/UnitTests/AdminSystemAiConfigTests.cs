@@ -17,7 +17,8 @@ namespace Overseer.Tests.UnitTests;
 
 public class AdminSystemAiConfigTests
 {
-    private static (AdminController controller, ApplicationDbContext db, CryptoService crypto) CreateTestController()
+    private static (AdminController controller, ApplicationDbContext db, CryptoService crypto) CreateTestController(
+        ModelPricingService? pricingService = null)
     {
         var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
@@ -41,7 +42,7 @@ public class AdminSystemAiConfigTests
         var cryptoService = new CryptoService(config);
         var governor = new AiRequestGovernor(config, NullLogger<AiRequestGovernor>.Instance);
         var metadataService = new ModelMetadataService();
-        var pricingService = new ModelPricingService(metadataService, db);
+        pricingService ??= new ModelPricingService(metadataService, db);
         var endpointPolicy = new Overseer.Services.Privacy.EndpointPolicy(config);
         var usageGuard = new SystemConfigUsageGuard(
             db,
@@ -302,6 +303,47 @@ public class AdminSystemAiConfigTests
         Assert.Equal(12.00m, dto.EffectiveOutputPricePerMillion);
         Assert.Equal(0.50m, dto.EffectiveCachedInputPricePerMillion);
         Assert.Equal("custom", dto.PricingSource);
+    }
+
+    /// <summary>A catalog card whose schedule changes only the two cache rates, as Gemini 4's does.</summary>
+    private sealed class ScheduledCacheRatesPricingService : ModelPricingService
+    {
+        public ScheduledCacheRatesPricingService()
+            : base(new ModelMetadataService(), new ApplicationDbContext(
+                new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options))
+        {
+        }
+
+        public override ModelPricing? ResolveDefault(string? provider, string? modelId, DateOnly? today = null) =>
+            new(3.00m, 15.00m, 0.15m,
+                Source: ModelPricingSource.Catalog,
+                AsOf: "2026-11-19",
+                ScheduledChange: new ScheduledPricingChange(new DateOnly(2027, 1, 12), null, null, 0.30m, 3.75m, "note", null, null));
+    }
+
+    [Fact]
+    public async Task GetSystemConfigs_CatalogPricedConfig_CarriesScheduledCacheRates()
+    {
+        var (controller, _, _) = CreateTestController(new ScheduledCacheRatesPricingService());
+
+        var request = new CreateSystemAiApiConfigurationRequest
+        {
+            DisplayName = "Scheduled Cache Rates",
+            Provider = "Google",
+            ModelId = "gemini-4-neon",
+            IsEnabled = true
+        };
+        Assert.IsType<OkObjectResult>(await controller.CreateSystemConfig(request, TestContext.Current.CancellationToken));
+
+        var okList = Assert.IsType<OkObjectResult>(await controller.GetSystemConfigs());
+        var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(okList.Value);
+        var dto = configs.First(c => c.DisplayName == "Scheduled Cache Rates");
+        Assert.Equal("catalog", dto.PricingSource);
+        Assert.Equal("2027-01-12", dto.PricingScheduledChangeFrom);
+        Assert.Equal(0.30m, dto.PricingScheduledChangeCachedInputPricePerMillion);
+        Assert.Equal(3.75m, dto.PricingScheduledChangeCacheWritePricePerMillion);
+        Assert.Null(dto.PricingScheduledChangeInputPricePerMillion);
+        Assert.Null(dto.PricingScheduledChangeOutputPricePerMillion);
     }
 
     public static TheoryData<decimal?, decimal?, string> InvalidCustomPricing => new()

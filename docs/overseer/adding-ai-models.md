@@ -355,6 +355,7 @@ promotional pricing does:
   - **Tier multipliers**: `serviceTierMultipliers`, a partial map merged key by key over the base map.
   - **Long-context card**: `longContext`, a complete card that replaces the base one. It keeps the base card's `thresholdInputTokens` — chat history budgeting reads the threshold from the base card — and a catalog test enforces it.
 - A schedule with none of the four parts, or with only one of input and output, resolves to **no** schedule and leaves the base card unchanged. So does an unparseable `effectiveFrom`: a malformed schedule must never silently move a price.
+- Before the date, the model cards on Admin → System AI Configs and Settings → Models carry a note naming what changes: the new input and output rates with any cache rates beside them, the cache rates alone, or the card's own tier multiplier. A change that touches only another tier or the long-context card gives no note.
 - Once the date has passed, the Models page and the Admin system-config list show an advisory to fold the change into the base rates and re-verify. The cost is correct either way; the advisory keeps the catalog from becoming a changelog of elapsed schedules.
 
 Composition order is: **base card → what the scheduled change names, if its date has passed (base rates, long-context card, tier multipliers) → long-context card if this request crossed the threshold → × the served tier's multiplier.**

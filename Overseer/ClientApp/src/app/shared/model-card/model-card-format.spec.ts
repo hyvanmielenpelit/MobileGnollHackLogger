@@ -98,6 +98,64 @@ describe('model card formatters', () => {
       expect(formatPricingSchedule({ ...tierOnly, serviceTier: 'default', pricingScheduleElapsed: true }))
         .toBe('A scheduled price change is in effect — fold it into the base rates and re-verify.');
     });
+
+    it('adds the cached input rate to an input and output change', () => {
+      expect(formatPricingSchedule({
+        pricingScheduledChangeFrom: '2027-01-01',
+        pricingScheduledChangeInputPricePerMillion: 1.5,
+        pricingScheduledChangeOutputPricePerMillion: 7.5,
+        pricingScheduledChangeCachedInputPricePerMillion: 0.15
+      })).toBe('Price changes to $1.50 in / $7.50 out / $0.15 cached per 1M on 2027-01-01.');
+    });
+
+    it('adds the cache write rate to an input and output change', () => {
+      expect(formatPricingSchedule({
+        pricingScheduledChangeFrom: '2026-12-01',
+        pricingScheduledChangeInputPricePerMillion: 5,
+        pricingScheduledChangeOutputPricePerMillion: 30,
+        pricingScheduledChangeCacheWritePricePerMillion: 6.25
+      })).toBe('Price changes to $5.00 in / $30.00 out / $6.25 cache writes per 1M on 2026-12-01.');
+    });
+
+    const writeOnly = {
+      pricingScheduledChangeFrom: '2027-01-12',
+      pricingScheduledChangeCacheWritePricePerMillion: 3.75
+    };
+
+    it('names a cache write change alone', () => {
+      expect(formatPricingSchedule(writeOnly)).toBe('Cache writes change to $3.75 per 1M on 2027-01-12.');
+    });
+
+    it('names a cached input change alone', () => {
+      expect(formatPricingSchedule({
+        pricingScheduledChangeFrom: '2027-01-01',
+        pricingScheduledChangeCachedInputPricePerMillion: 0.15
+      })).toBe('Cached input changes to $0.15 per 1M on 2027-01-01.');
+    });
+
+    it('names both cache rates when input and output stay', () => {
+      expect(formatPricingSchedule({
+        pricingScheduledChangeFrom: '2027-01-12',
+        pricingScheduledChangeCachedInputPricePerMillion: 0.2,
+        pricingScheduledChangeCacheWritePricePerMillion: 5
+      })).toBe('Cached input changes to $0.20 and cache writes to $5.00 per 1M on 2027-01-12.');
+    });
+
+    it('appends the note to a cache write change, as on a Gemini 4 card', () => {
+      expect(formatPricingSchedule({
+        ...writeOnly,
+        pricingScheduledChangeNote: 'Paid cache writes (1.25x input) from 2027-01-12'
+      })).toBe('Cache writes change to $3.75 per 1M on 2027-01-12. Paid cache writes (1.25x input) from 2027-01-12');
+    });
+
+    it('has card facts for a cache-only change on an otherwise empty card', () => {
+      expect(hasCardFacts(writeOnly)).toBe(true);
+    });
+
+    it('keeps the elapsed advisory for a cache-only schedule', () => {
+      expect(formatPricingSchedule({ ...writeOnly, pricingScheduleElapsed: true }))
+        .toBe('A scheduled price change is in effect — fold it into the base rates and re-verify.');
+    });
   });
 
   it('has no facts for an empty model, and has them for a max input alone', () => {

@@ -22,6 +22,8 @@ export interface ModelCardModel {
   pricingScheduledChangeFrom?: string | null;
   pricingScheduledChangeInputPricePerMillion?: number | null;
   pricingScheduledChangeOutputPricePerMillion?: number | null;
+  pricingScheduledChangeCachedInputPricePerMillion?: number | null;
+  pricingScheduledChangeCacheWritePricePerMillion?: number | null;
   pricingScheduledChangeServiceTierMultipliers?: { [tier: string]: number } | null;
   pricingScheduledChangeNote?: string | null;
   pricingScheduleElapsed?: boolean | null;
@@ -101,9 +103,10 @@ function scheduledTierMultiplier(model: ModelCardModel): number | null {
  * that the base rates already carry it. The cost is correct either way; the advisory exists so the
  * catalog does not silently turn into a changelog of elapsed schedules.
  *
- * Before the date the note names the new rates when the schedule changes them, and the new multiplier
- * of the card's own service tier when the schedule changes that. A schedule that touches neither — a
- * tier the card does not use, or the long-context card alone — gives no note.
+ * Before the date the note names the new rates — input and output, cache rates, or both — when the
+ * schedule changes them, and the new multiplier of the card's own service tier when the schedule
+ * changes that. A schedule that touches neither — a tier the card does not use, or the long-context
+ * card alone — gives no note.
  */
 export function formatPricingSchedule(model: ModelCardModel): string {
   if (model.pricingScheduleElapsed) {
@@ -117,8 +120,23 @@ export function formatPricingSchedule(model: ModelCardModel): string {
   const parts: string[] = [];
   const input = model.pricingScheduledChangeInputPricePerMillion;
   const output = model.pricingScheduledChangeOutputPricePerMillion;
+  const cached = model.pricingScheduledChangeCachedInputPricePerMillion;
+  const write = model.pricingScheduledChangeCacheWritePricePerMillion;
   if (input != null && output != null) {
-    parts.push(`Price changes to ${formatRate(input)} in / ${formatRate(output)} out per 1M on ${date}.`);
+    let rates = `${formatRate(input)} in / ${formatRate(output)} out`;
+    if (cached != null) {
+      rates += ` / ${formatRate(cached)} cached`;
+    }
+    if (write != null) {
+      rates += ` / ${formatRate(write)} cache writes`;
+    }
+    parts.push(`Price changes to ${rates} per 1M on ${date}.`);
+  } else if (cached != null && write != null) {
+    parts.push(`Cached input changes to ${formatRate(cached)} and cache writes to ${formatRate(write)} per 1M on ${date}.`);
+  } else if (cached != null) {
+    parts.push(`Cached input changes to ${formatRate(cached)} per 1M on ${date}.`);
+  } else if (write != null) {
+    parts.push(`Cache writes change to ${formatRate(write)} per 1M on ${date}.`);
   }
 
   const multiplier = scheduledTierMultiplier(model);
