@@ -123,6 +123,8 @@ export class AiModelFormComponent implements OnInit, OnChanges {
   // Admin fields
   apiKey = '';
   hasApiKey = false;
+  /** The saved custom key's last four characters. Null for a default-key copy. */
+  savedCustomKeyHint: string | null = null;
   isEnabled = true;
   isSystemWide = false;
   roleChat = true;
@@ -173,6 +175,12 @@ export class AiModelFormComponent implements OnInit, OnChanges {
     }
     const hint = info.keyHint ? `, …${info.keyHint}` : '';
     return `The ${this.provider} default key${hint}${info.verified ? '' : ' (not verified)'}`;
+  }
+
+  /** The Custom option's description: which saved key, when there is one. */
+  get customKeyDescription(): string {
+    const hint = this.savedCustomKeyHint ? `, …${this.savedCustomKeyHint}` : '';
+    return `A key for this configuration only${hint}`;
   }
 
   get usesDefaultKey(): boolean {
@@ -440,6 +448,7 @@ export class AiModelFormComponent implements OnInit, OnChanges {
       if (this.isAdmin) {
         this.apiKey = ''; // Start blank for edit, user can update it
         this.hasApiKey = this.initialData.hasApiKey || false;
+        this.savedCustomKeyHint = !this.initialData.useDefaultApiKey && this.hasApiKey ? (this.initialData.keyHint || null) : null;
         this.editingApiKey = !this.hasApiKey;
         this.isEnabled = this.initialData.isEnabled ?? true;
         this.isSystemWide = this.initialData.isSystemWide ?? false;

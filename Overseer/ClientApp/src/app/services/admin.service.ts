@@ -354,6 +354,8 @@ export interface SystemAiConfigDto {
   isEnabled: boolean;
   /** True when the configuration holds a key, its own or a copy of the provider's default key. */
   hasApiKey: boolean;
+  /** The last four characters of the configuration's key; null without a key or for a short one. */
+  keyHint?: string | null;
   /** The configuration uses its provider's default key, which is copied into it. */
   useDefaultApiKey?: boolean;
   isSystemWide: boolean;

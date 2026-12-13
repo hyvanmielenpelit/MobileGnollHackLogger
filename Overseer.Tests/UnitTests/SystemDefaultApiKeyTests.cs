@@ -267,11 +267,12 @@ public class SystemDefaultApiKeyTests
             tracked.EncryptedApiKey = c;
             tracked.ApiKeyNonce = n;
             tracked.ApiKeyTag = t;
+            tracked.KeyHint = "0004";
             await f.Db.SaveChangesAsync(ct);
         }
         await f.Controller.Save("Anthropic", new SaveDefaultApiKeyRequest { ApiKey = OtherProviderKey }, ct);
 
-        var first = await f.Controller.Save("OpenAI", new SaveDefaultApiKeyRequest { ApiKey = KeyA }, ct);
+        var first =await f.Controller.Save("OpenAI", new SaveDefaultApiKeyRequest { ApiKey = KeyA }, ct);
         var firstDto = Assert.IsType<DefaultApiKeySaveResultDto>(Assert.IsType<OkObjectResult>(first).Value);
         Assert.Equal(2, firstDto.UpdatedConfigCount);
         Assert.Equal(KeyA, DecryptConfig(f.Crypto, await ReloadAsync(f.Db, defaultEnabled.Id)));
@@ -285,10 +286,16 @@ public class SystemDefaultApiKeyTests
         var reloadedDisabled = await ReloadAsync(f.Db, defaultDisabled.Id);
         Assert.Equal(KeyB, DecryptConfig(f.Crypto, reloadedEnabled));
         Assert.Equal(KeyB, DecryptConfig(f.Crypto, reloadedDisabled));
+        Assert.Equal("0002", reloadedEnabled.KeyHint);
+        Assert.Equal("0002", reloadedDisabled.KeyHint);
         Assert.True(reloadedEnabled.IsEnabled);
         Assert.False(reloadedDisabled.IsEnabled);
-        Assert.Equal(CustomKey, DecryptConfig(f.Crypto, await ReloadAsync(f.Db, custom.Id)));
-        Assert.Equal(OtherProviderKey, DecryptConfig(f.Crypto, await ReloadAsync(f.Db, otherProvider.Id)));
+        var reloadedCustom = await ReloadAsync(f.Db, custom.Id);
+        Assert.Equal(CustomKey, DecryptConfig(f.Crypto, reloadedCustom));
+        Assert.Equal("0004", reloadedCustom.KeyHint);
+        var reloadedOther = await ReloadAsync(f.Db, otherProvider.Id);
+        Assert.Equal(OtherProviderKey, DecryptConfig(f.Crypto, reloadedOther));
+        Assert.Equal("0003", reloadedOther.KeyHint);
         Assert.Single(await f.Db.SystemDefaultApiKeys.Where(k => k.Provider == "OpenAI").ToListAsync(ct));
     }
 
@@ -315,6 +322,7 @@ public class SystemDefaultApiKeyTests
         Assert.Null(reloadedDefault.EncryptedApiKey);
         Assert.Null(reloadedDefault.ApiKeyNonce);
         Assert.Null(reloadedDefault.ApiKeyTag);
+        Assert.Null(reloadedDefault.KeyHint);
 
         Assert.True((await ReloadAsync(f.Db, custom.Id)).IsEnabled);
         var reloadedOther = await ReloadAsync(f.Db, otherProvider.Id);

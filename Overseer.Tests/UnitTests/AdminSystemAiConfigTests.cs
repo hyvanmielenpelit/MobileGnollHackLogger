@@ -86,12 +86,41 @@ public class AdminSystemAiConfigTests
 
         var decrypted = crypto.Decrypt(saved.EncryptedApiKey!, saved.ApiKeyNonce!, saved.ApiKeyTag!, "SYSTEM_API_KEY");
         Assert.Equal("sk-test-secret-key-123", decrypted);
+        Assert.Equal("-123", saved.KeyHint);
 
         var listResult = await controller.GetSystemConfigs();
         var okList = Assert.IsType<OkObjectResult>(listResult);
         var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(okList.Value);
         var dto = configs.First();
         Assert.True(dto.HasApiKey);
+        Assert.Equal("-123", dto.KeyHint);
+    }
+
+    [Fact]
+    public async Task CreateSystemConfig_WithShortApiKey_StoresNoHint()
+    {
+        var (controller, db, crypto) = CreateTestController();
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await controller.CreateSystemConfig(new CreateSystemAiApiConfigurationRequest
+        {
+            DisplayName = "Short Key Config",
+            Provider = "OpenAI",
+            ModelId = "gpt-5",
+            IsEnabled = true,
+            ApiKey = "short12"
+        }, ct);
+        Assert.IsType<OkObjectResult>(result);
+
+        var saved = await db.SystemAiApiConfigurations.SingleAsync(ct);
+        Assert.Equal("short12", DecryptConfigKey(crypto, saved));
+        Assert.Null(saved.KeyHint);
+
+        var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(
+            Assert.IsType<OkObjectResult>(await controller.GetSystemConfigs()).Value);
+        var dto = configs.Single();
+        Assert.True(dto.HasApiKey);
+        Assert.Null(dto.KeyHint);
     }
 
     [Fact]
@@ -131,13 +160,18 @@ public class AdminSystemAiConfigTests
         var (controller, db, crypto) = CreateTestController();
         var ct = TestContext.Current.CancellationToken;
 
+        var (oldCiphertext, oldNonce, oldTag) = crypto.Encrypt("google-old-api-0000", "SYSTEM_API_KEY");
         var initial = new SystemAiApiConfiguration
         {
             DisplayName = "Initial Config",
             Provider = "Google",
             ModelId = "gemini-3-flash",
             IsEnabled = true,
-            OrderIndex = 0
+            OrderIndex = 0,
+            EncryptedApiKey = oldCiphertext,
+            ApiKeyNonce = oldNonce,
+            ApiKeyTag = oldTag,
+            KeyHint = "0000"
         };
         db.SystemAiApiConfigurations.Add(initial);
         await db.SaveChangesAsync(ct);
@@ -162,12 +196,14 @@ public class AdminSystemAiConfigTests
 
         var decrypted = crypto.Decrypt(updated.EncryptedApiKey!, updated.ApiKeyNonce!, updated.ApiKeyTag!, "SYSTEM_API_KEY");
         Assert.Equal("google-new-api-key", decrypted);
+        Assert.Equal("-key", updated.KeyHint);
 
         var listResult = await controller.GetSystemConfigs();
         var okList = Assert.IsType<OkObjectResult>(listResult);
         var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(okList.Value);
         var dto = configs.First();
         Assert.True(dto.HasApiKey);
+        Assert.Equal("-key", dto.KeyHint);
     }
 
     [Fact]
@@ -186,7 +222,8 @@ public class AdminSystemAiConfigTests
             OrderIndex = 0,
             EncryptedApiKey = ciphertext,
             ApiKeyNonce = nonce,
-            ApiKeyTag = tag
+            ApiKeyTag = tag,
+            KeyHint = "-key"
         };
         db.SystemAiApiConfigurations.Add(initial);
         await db.SaveChangesAsync(ct);
@@ -208,12 +245,14 @@ public class AdminSystemAiConfigTests
         Assert.Null(updated.EncryptedApiKey);
         Assert.Null(updated.ApiKeyNonce);
         Assert.Null(updated.ApiKeyTag);
+        Assert.Null(updated.KeyHint);
 
         var listResult = await controller.GetSystemConfigs();
         var okList = Assert.IsType<OkObjectResult>(listResult);
         var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(okList.Value);
         var dto = configs.First();
         Assert.False(dto.HasApiKey);
+        Assert.Null(dto.KeyHint);
     }
 
     [Fact]
@@ -232,7 +271,8 @@ public class AdminSystemAiConfigTests
             OrderIndex = 0,
             EncryptedApiKey = ciphertext,
             ApiKeyNonce = nonce,
-            ApiKeyTag = tag
+            ApiKeyTag = tag,
+            KeyHint = "-key"
         };
         db.SystemAiApiConfigurations.Add(initial);
         await db.SaveChangesAsync(ct);
@@ -258,12 +298,14 @@ public class AdminSystemAiConfigTests
 
         var decrypted = crypto.Decrypt(updated.EncryptedApiKey!, updated.ApiKeyNonce!, updated.ApiKeyTag!, "SYSTEM_API_KEY");
         Assert.Equal("original-preserved-key", decrypted);
+        Assert.Equal("-key", updated.KeyHint);
 
         var listResult = await controller.GetSystemConfigs();
         var okList = Assert.IsType<OkObjectResult>(listResult);
         var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(okList.Value);
         var dto = configs.First();
         Assert.True(dto.HasApiKey);
+        Assert.Equal("-key", dto.KeyHint);
     }
 
     [Fact]
@@ -649,12 +691,14 @@ public class AdminSystemAiConfigTests
         var saved = await db.SystemAiApiConfigurations.SingleAsync(ct);
         Assert.True(saved.UseDefaultApiKey);
         Assert.Equal(OpenAiDefaultKey, DecryptConfigKey(crypto, saved));
+        Assert.Equal("0001", saved.KeyHint);
 
         var configs = Assert.IsAssignableFrom<IEnumerable<SystemAiApiConfigurationDto>>(
             Assert.IsType<OkObjectResult>(await controller.GetSystemConfigs()).Value);
         var dto = configs.Single();
         Assert.True(dto.UseDefaultApiKey);
         Assert.True(dto.HasApiKey);
+        Assert.Equal("0001", dto.KeyHint);
     }
 
     [Fact]
@@ -723,6 +767,7 @@ public class AdminSystemAiConfigTests
         Assert.Null(updated.EncryptedApiKey);
         Assert.Null(updated.ApiKeyNonce);
         Assert.Null(updated.ApiKeyTag);
+        Assert.Null(updated.KeyHint);
     }
 
     [Fact]

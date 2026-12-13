@@ -1347,7 +1347,8 @@ as associated data; a system AI configuration's key (`SystemAiApiConfiguration`)
 *Default* holds its **own copy** of the default key, re-encrypted with `SYSTEM_API_KEY`, and every save
 or delete of the default key rewrites or clears those copies in the same transaction
 (`SystemDefaultApiKeyService`); deleting it also disables them. Two things about these keys are stored
-in clear, deliberately: a default key's last four characters as a hint (`KeyHint`, never more), and the
+in clear, deliberately: the last four characters of a default key and of a system configuration's key
+as a hint (`KeyHint` on both tables, never more, and none for a key shorter than eight characters), and the
 verification columns on both key tables — the outcome of the last check with the provider, its time,
 and, for a key saved as *Not verified*, the failure detail (the request line, the HTTP status, the
 exception text and the provider's error message). `ApiKeyValidator` replaces the key, and every run of

@@ -1251,6 +1251,51 @@ describe('AiModelFormComponent', () => {
       expect(el().querySelector('.custom-api-key-input')).not.toBeNull();
     });
 
+    describe('the saved custom key hint', () => {
+      const customDetail = () => el().querySelector('#apiKeyChoiceCustomDetail')!.textContent!.trim();
+
+      it('names the last four characters of a saved custom key', () => {
+        component.mode = 'edit';
+        component.initialData = {
+          id: 11, provider: 'Anthropic', modelId: 'claude-3-5-sonnet', displayName: 'claude-3-5-sonnet',
+          displayNameMode: 'model_id', hasApiKey: true, useDefaultApiKey: false, keyHint: 'cd34', modelRole: 3
+        };
+        fixture.detectChanges();
+
+        expect(customRadio().checked).toBe(true);
+        expect(customDetail()).toBe('A key for this configuration only, …cd34');
+      });
+
+      it('shows no custom hint for a configuration that holds the default key, also after choosing Custom', () => {
+        component.mode = 'edit';
+        component.initialData = {
+          id: 12, provider: 'Anthropic', modelId: 'claude-3-5-sonnet', displayName: 'claude-3-5-sonnet',
+          displayNameMode: 'model_id', hasApiKey: true, useDefaultApiKey: true, keyHint: 'ab12', modelRole: 3
+        };
+        fixture.detectChanges();
+
+        expect(defaultRadio().checked).toBe(true);
+        expect(customDetail()).toBe('A key for this configuration only');
+
+        customRadio().click();
+        fixture.detectChanges();
+
+        expect(customRadio().checked).toBe(true);
+        expect(customDetail()).toBe('A key for this configuration only');
+      });
+
+      it('shows no custom hint when adding a configuration', () => {
+        component.mode = 'add';
+        component.initialData = { provider: 'Anthropic', isEnabled: true, modelRole: 3, keyHint: 'cd34' };
+        fixture.detectChanges();
+
+        customRadio().click();
+        fixture.detectChanges();
+
+        expect(customDetail()).toBe('A key for this configuration only');
+      });
+    });
+
     it('does not show the key choice outside admin mode', () => {
       component.isAdmin = false;
       fixture.detectChanges();

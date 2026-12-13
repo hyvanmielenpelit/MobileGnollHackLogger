@@ -377,16 +377,17 @@ export class AdminConfigsTabComponent implements OnInit, OnDestroy, AfterViewIni
     this.analyticsConfigId = 0;
   }
 
-  /** The configuration list's key badge. */
-  configKeyBadge(config: SystemAiConfigDto): { label: string; cssClass: string } {
+  /** The configuration list's key badge, with the last four characters of the key it holds. */
+  configKeyBadge(config: SystemAiConfigDto): { label: string; cssClass: string; hint: string | null } {
+    const hint = config.hasApiKey ? (config.keyHint || null) : null;
     if (config.useDefaultApiKey) {
       return config.hasApiKey
-        ? { label: 'Default Key', cssClass: 'badge-success' }
-        : { label: 'Default Key Missing', cssClass: 'badge-warning' };
+        ? { label: 'Default Key', cssClass: 'badge-success', hint }
+        : { label: 'Default Key Missing', cssClass: 'badge-warning', hint: null };
     }
     return config.hasApiKey
-      ? { label: 'Key Saved', cssClass: 'badge-success' }
-      : { label: 'No Key', cssClass: 'badge-warning' };
+      ? { label: 'Key Saved', cssClass: 'badge-success', hint }
+      : { label: 'No Key', cssClass: 'badge-warning', hint: null };
   }
 
   // --- Configs ---

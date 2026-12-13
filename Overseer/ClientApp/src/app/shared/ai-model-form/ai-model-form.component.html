@@ -55,7 +55,7 @@
                      [checked]="apiKeyChoice === 'custom'"
                      (change)="onApiKeyChoiceChange('custom')">
               <span class="api-key-option-name" id="apiKeyChoiceCustomName">Custom key</span>
-              <span class="api-key-option-detail" id="apiKeyChoiceCustomDetail">A key for this configuration only</span>
+              <span class="api-key-option-detail" id="apiKeyChoiceCustomDetail">{{ customKeyDescription }}</span>
             </label>
           </fieldset>
         }

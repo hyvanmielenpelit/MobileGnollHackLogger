@@ -323,6 +323,7 @@ public class AdminController : ControllerBase
             OrderIndex = c.OrderIndex,
             IsEnabled = c.IsEnabled,
             HasApiKey = !string.IsNullOrEmpty(c.EncryptedApiKey),
+            KeyHint = string.IsNullOrEmpty(c.EncryptedApiKey) ? null : c.KeyHint,
             UseDefaultApiKey = c.UseDefaultApiKey,
             IsSystemWide = c.IsSystemWide,
             MaxDailyChatRequests = c.MaxDailyChatRequests,
@@ -1645,6 +1646,7 @@ public class AdminController : ControllerBase
         config.EncryptedApiKey = ciphertext;
         config.ApiKeyNonce = nonce;
         config.ApiKeyTag = tag;
+        config.KeyHint = ApiKeyHint.From(plainText);
     }
 
     private static void ClearApiKey(SystemAiApiConfiguration config)
@@ -1652,6 +1654,7 @@ public class AdminController : ControllerBase
         config.EncryptedApiKey = null;
         config.ApiKeyNonce = null;
         config.ApiKeyTag = null;
+        config.KeyHint = null;
     }
 
     private const string DefaultKeyNeedsOfficialEndpoint = "A default key works only with the provider's own endpoint.";

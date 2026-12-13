@@ -487,6 +487,26 @@ describe('AdminConfigsTabComponent', () => {
       expect(badges[0].classList).toContain('badge-success');
     });
 
+    it('ends a key badge with the last four characters of the key the configuration holds', () => {
+      store.setConfigs([
+        config(1, 'Uses Default', { useDefaultApiKey: true, hasApiKey: true, keyHint: 'ab12' }),
+        config(2, 'Own Key', { useDefaultApiKey: false, hasApiKey: true, keyHint: 'cd34' }),
+        config(3, 'Own Short Key', { useDefaultApiKey: false, hasApiKey: true, keyHint: null }),
+        config(4, 'Nothing', { hasApiKey: false, keyHint: 'zz99' })
+      ]);
+      fixture.detectChanges();
+
+      const badges = Array.from(fixture.nativeElement.querySelectorAll('.config-key-badge')) as HTMLElement[];
+      expect(badges.map(b => b.textContent!.replace(/\s+/g, ' ').trim()))
+        .toEqual(['Default Key, ending in …ab12', 'Key Saved, ending in …cd34', 'Key Saved', 'No Key']);
+      for (const badge of badges.slice(0, 2)) {
+        const hidden = Array.from(badge.querySelectorAll('.visually-hidden')) as HTMLElement[];
+        expect(hidden.map(h => h.textContent)).toEqual([', ending in']);
+      }
+      expect(badges[2].querySelector('.visually-hidden')).toBeNull();
+      expect(badges[3].querySelector('.visually-hidden')).toBeNull();
+    });
+
     it('sends useDefaultApiKey with a saved configuration', () => {
       const create = vi.spyOn(adminService, 'createSystemConfig').mockReturnValue(of(config(5, 'New')));
       fixture.detectChanges();

@@ -781,6 +781,18 @@ using (var benchmarkCleanupScope = app.Services.CreateScope())
     catch (Exception ex) { app.Logger.LogWarning(ex, "Benchmark report-document comparison backfill failed."); }
 }
 
+// Keys saved before SystemAiApiConfiguration.KeyHint existed get their hint.
+using (var keyHintScope = app.Services.CreateScope())
+{
+    try
+    {
+        var db = keyHintScope.ServiceProvider.GetRequiredService<MobileGnollHackLogger.Data.ApplicationDbContext>();
+        var crypto = keyHintScope.ServiceProvider.GetRequiredService<Overseer.Services.CryptoService>();
+        await Overseer.Services.SystemAiApiKeyHintBackfill.BackfillAsync(db, crypto, app.Logger, CancellationToken.None);
+    }
+    catch (Exception ex) { app.Logger.LogWarning(ex, "System AI configuration key-hint backfill failed."); }
+}
+
 app.Run();
 
 public partial class Program

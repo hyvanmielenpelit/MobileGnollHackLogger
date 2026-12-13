@@ -28,7 +28,6 @@ public class SystemDefaultApiKeyService
     public const string AssociatedDataPrefix = "SYSTEM_DEFAULT_API_KEY:";
     private const string ConfigAssociatedData = "SYSTEM_API_KEY";
     private const int MaxVerificationMessageLength = 1000;
-    private const int MinKeyLengthForHint = 8;
 
     /// <summary>The supported providers in display order: Anthropic, Google, OpenAI.</summary>
     public static readonly IReadOnlyList<string> Providers =
@@ -114,7 +113,7 @@ public class SystemDefaultApiKeyService
         row.EncryptedApiKey = ciphertext;
         row.ApiKeyNonce = nonce;
         row.ApiKeyTag = tag;
-        row.KeyHint = key.Length >= MinKeyLengthForHint ? key[^4..] : null;
+        row.KeyHint = ApiKeyHint.From(key);
         row.UpdatedAtUtc = now;
 
         string? warning = null;
@@ -218,6 +217,7 @@ public class SystemDefaultApiKeyService
             config.EncryptedApiKey = null;
             config.ApiKeyNonce = null;
             config.ApiKeyTag = null;
+            config.KeyHint = null;
             config.IsEnabled = false;
         }
 
@@ -248,6 +248,7 @@ public class SystemDefaultApiKeyService
         config.EncryptedApiKey = ciphertext;
         config.ApiKeyNonce = nonce;
         config.ApiKeyTag = tag;
+        config.KeyHint = ApiKeyHint.From(key);
     }
 
     private static void SetVerification(SystemDefaultApiKey row, ApiKeyVerificationStatus status, string? message, DateTime checkedAtUtc)

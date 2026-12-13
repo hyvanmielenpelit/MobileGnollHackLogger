@@ -40,6 +40,9 @@ public class SystemAiApiConfigurationDto
     public bool IsEnabled { get; set; }
     public bool HasApiKey { get; set; }
 
+    /// <summary>The last four characters of the configuration's key; null without a key or for a short one.</summary>
+    public string? KeyHint { get; set; }
+
     /// <summary>The config's key columns hold a copy of the provider's default key.</summary>
     public bool UseDefaultApiKey { get; set; }
     public bool IsSystemWide { get; set; }

@@ -67,6 +67,10 @@ public class SystemAiApiConfiguration : IRateLimitedEntity
     [MaxLength(32)]
     public string? ApiKeyTag { get; set; }
 
+    /// <summary>The last four characters of the key in the key columns, for recognizing it. Never more.</summary>
+    [MaxLength(8)]
+    public string? KeyHint { get; set; }
+
     /// <summary>The key columns hold a copy of the provider's default key (<see cref="SystemDefaultApiKey"/>).</summary>
     public bool UseDefaultApiKey { get; set; }
 
