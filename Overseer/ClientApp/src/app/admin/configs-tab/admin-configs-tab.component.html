@@ -175,7 +175,7 @@
               <li><span class="badge-disabled">Disabled</span></li>
             }
             @let keyBadge = configKeyBadge(config);
-            <li><span class="status-badge config-key-badge" [ngClass]="keyBadge.cssClass">{{ keyBadge.label }}@if (keyBadge.hint) {<span class="visually-hidden">, ending in</span> …{{ keyBadge.hint }}}</span></li>
+            <li><span class="status-badge config-key-badge" [ngClass]="keyBadge.cssClass">{{ keyBadge.label }}@if (keyBadge.hint) {<span class="visually-hidden">, ending in </span><span class="config-key-hint">…{{ keyBadge.hint }}</span>}</span></li>
           </ul>
 
           <app-model-card-facts [model]="config" />

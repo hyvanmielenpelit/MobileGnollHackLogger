@@ -501,10 +501,18 @@ describe('AdminConfigsTabComponent', () => {
         .toEqual(['Default Key, ending in …ab12', 'Key Saved, ending in …cd34', 'Key Saved', 'No Key']);
       for (const badge of badges.slice(0, 2)) {
         const hidden = Array.from(badge.querySelectorAll('.visually-hidden')) as HTMLElement[];
-        expect(hidden.map(h => h.textContent)).toEqual([', ending in']);
+        expect(hidden.map(h => h.textContent)).toEqual([', ending in ']);
       }
       expect(badges[2].querySelector('.visually-hidden')).toBeNull();
       expect(badges[3].querySelector('.visually-hidden')).toBeNull();
+
+      const hints = badges.map(b => Array.from(b.querySelectorAll('.config-key-hint')) as HTMLElement[]);
+      expect(hints.map(h => h.map(e => e.textContent))).toEqual([['…ab12'], ['…cd34'], [], []]);
+      const hintStyle = getComputedStyle(hints[0][0]);
+      expect(hintStyle.fontFamily).toContain('monospace');
+      expect(hintStyle.borderInlineStartWidth).toBe('1px');
+      expect(hintStyle.borderInlineStartStyle).toBe('solid');
+      expect(Math.abs(badges[1].getBoundingClientRect().height - badges[2].getBoundingClientRect().height)).toBeLessThan(0.5);
     });
 
     it('sends useDefaultApiKey with a saved configuration', () => {

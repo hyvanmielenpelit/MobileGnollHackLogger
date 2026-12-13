@@ -17,6 +17,20 @@
   margin-inline-start: 2px;
 }
 
+// A key badge's monospace hint takes the x-height of the badge's own text.
+.config-key-badge {
+  font-size-adjust: from-font;
+}
+
+// The last four characters of the key, set off from the badge's label by a divider in its color.
+.config-key-hint {
+  margin-inline-start: 0.375rem;
+  padding-inline-start: 0.375rem;
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+
 // Header, scrolling body and footer; only the key cards scroll.
 .gh-dialog.api-keys-dialog {
   @include frame.frame($width: 800px, $max-height: 92dvh);
