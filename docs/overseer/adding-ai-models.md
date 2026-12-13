@@ -220,6 +220,9 @@ Append to `Overseer/Services/ModelCatalogs/OpenAiModelCatalog.json`:
 ```
 
 Set `reasoningModes` to `["standard", "pro"]` only for models that offer a pro mode; otherwise use `[]`.
+OpenAI's persistent reasoning (`reasoning.experimental.persistent`, on GPT-6.3 Astra) is deliberately
+unsupported, so it is never a `reasoningModes` value. It runs a single task for up to 24 hours, much
+longer than the chat's turn timeout, and needs background requests that the chat does not make.
 For a small model that should not orchestrate or run as a sub-agent (the Nano tier), also add
 `"supportsSubAgentCoordination": false` and `"supportsSubAgentExecution": false` — both default to
 `true` when omitted.
