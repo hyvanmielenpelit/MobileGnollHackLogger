@@ -192,6 +192,26 @@
         "note": "Paid cache writes (1.25x input) from 2027-01-12"
       }
     }
+  },
+  {
+    "prefixes": ["gemini-helium"],
+    "displayName": "Gemini Helium",
+    "releaseDate": "2026-12-18",
+    "thinkingLevels": ["minimal", "low", "medium", "high", "xhigh"],
+    "contextWindowSize": 1048576,
+    "maxOutputTokens": 65536,
+    "pricing": {
+      "inputPerMillion": 1.50,
+      "outputPerMillion": 7.50,
+      "cachedInputPerMillion": 0.075,
+      "asOf": "2026-12-18",
+      "serviceTierMultipliers": { "batch": 0.5, "flex": 0.5, "priority": 1.8 },
+      "scheduledChange": {
+        "effectiveFrom": "2027-01-12",
+        "cacheWritePerMillion": 1.875,
+        "note": "Paid cache writes (1.25x input) from 2027-01-12"
+      }
+    }
   }
 ]
 
