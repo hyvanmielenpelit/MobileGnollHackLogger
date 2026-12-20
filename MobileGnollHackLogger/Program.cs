@@ -184,11 +184,25 @@ builder.Services.AddAntiforgery(o => o.SuppressXFrameOptionsHeader = true);
 
 /* Data Protection keys protect the sign-in, antiforgery and TempData cookies and the email confirmation
    and password reset tokens. Left at the default they live in the application pool's profile, or only
-   in memory, and a deploy or a recycle that loses them signs every user out. */
+   in memory, and a deploy or a recycle that loses them signs every user out. A configured folder that is
+   empty or unreadable at startup is logged below. */
 string? dataProtectionKeysPath = builder.Configuration["PrivacySettings:DataProtectionKeysPath"];
+string? dataProtectionKeyRingProblem = null;
 if (!string.IsNullOrWhiteSpace(dataProtectionKeysPath))
 {
     Directory.CreateDirectory(dataProtectionKeysPath);
+    try
+    {
+        if (!Directory.EnumerateFiles(dataProtectionKeysPath, "key-*.xml").Any())
+        {
+            dataProtectionKeyRingProblem = "held no keys";
+        }
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
+    {
+        dataProtectionKeyRingProblem = "could not be read";
+    }
+
     builder.Services.AddDataProtection()
         .SetApplicationName("GnollHackAccount")
         .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath));
@@ -263,6 +277,13 @@ var app = builder.Build();
 if ((app.Environment.IsProduction() || app.Environment.IsStaging()) && string.IsNullOrWhiteSpace(dataProtectionKeysPath))
 {
     app.Logger.LogError("PrivacySettings:DataProtectionKeysPath is not set. Data Protection keys fall back to the framework default location and can be lost on a restart, which signs every user out.");
+}
+
+// The message must not name the setting: tests tell this Error from the one above by that name.
+if ((app.Environment.IsProduction() || app.Environment.IsStaging()) && dataProtectionKeyRingProblem != null)
+{
+    app.Logger.LogError("The Data Protection key ring folder {KeyRingFolder} {KeyRingProblem} at startup. Every sign-in, antiforgery and TempData cookie and every emailed link issued before is now unreadable, which signs every user out.",
+        dataProtectionKeysPath, dataProtectionKeyRingProblem);
 }
 
 // A restart has cleared every in-memory game sign-in block, so the website's rows of them end now.

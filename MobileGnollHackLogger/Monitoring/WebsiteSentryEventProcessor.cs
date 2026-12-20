@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using System.Text.RegularExpressions;
@@ -34,6 +35,8 @@ namespace MobileGnollHackLogger.Monitoring
             "Microsoft.EntityFrameworkCore.Database.Command",
             "Microsoft.EntityFrameworkCore.Database.Connection"
         };
+
+        private const string AntiforgeryLogCategory = "Microsoft.AspNetCore.Antiforgery.DefaultAntiforgery";
 
         /* A scrubbed query parameter inside free text, such as a URL in a log message. The name
            must follow '?' or '&', so "postcode=" does not match "code". */
@@ -88,6 +91,14 @@ namespace MobileGnollHackLogger.Monitoring
                 && @event.Logger != null
                 && EfCoreErrorLogCategories.Contains(@event.Logger, StringComparer.Ordinal)
                 && _httpContextAccessor.HttpContext != null)
+            {
+                return null;
+            }
+
+            /* Antiforgery logs this when a request's antiforgery cookie cannot be read while new tokens are generated;
+               it discards the cookie and issues a new one. A lost key ring is reported at startup (Program.cs). */
+            if (string.Equals(@event.Logger, AntiforgeryLogCategory, StringComparison.Ordinal)
+                && ContainsException(@event.Exception, e => e is AntiforgeryValidationException))
             {
                 return null;
             }

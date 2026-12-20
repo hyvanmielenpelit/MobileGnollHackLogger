@@ -45,9 +45,16 @@ The website protects its cookies and emailed tokens with ASP.NET Core Data Prote
 
   Development and Testing log nothing.
 
+- When the setting is set but its folder **holds no `key-*.xml` file at startup**, or cannot be read, Staging and Production log at Error, which also reaches Sentry:
+
+  > The Data Protection key ring folder {folder} held no keys at startup. Every sign-in, antiforgery and TempData cookie and every emailed link issued before is now unreadable, which signs every user out.
+
+  (*"could not be read"* in place of *"held no keys"* when listing the folder fails.) This is the alarm for a lost ring. It also fires once on a folder's very first start, which signs everyone out anyway.
+
 ## 6. Recognizing a Lost Ring in Sentry
 
-- `AntiforgeryValidationException: The antiforgery token could not be decrypted.` with an inner `CryptographicException: The key {…} was not found in the key ring.`, shortly after a start: the ring the process loaded does not hold the key the cookie was protected with. Sentry issue ACCOUNT-7 was this.
+- **The startup Error in § 5** is the signal: the folder lost its keys, or the process cannot read them.
+- `AntiforgeryValidationException: The antiforgery token could not be decrypted.` with an inner `CryptographicException: The key {…} was not found in the key ring.` means only that one request carried a cookie the current ring cannot read. After a ring loss every returning visitor sends one; afterwards a client that kept an old cookie keeps sending it. On a GET it is harmless (§ 1), so `WebsiteSentryEventProcessor` drops the event when antiforgery's own logger reports it ([website-sentry-logging.md](website-sentry-logging.md) § 2). Sentry issue ACCOUNT-7 was first the real loss, on 2026-11-12, and regressed on 2026-12-20 from a single stale client.
 - *"The payload was invalid"* instead means the ring is there and the application name changed.
 
 ## 7. Checking the Server

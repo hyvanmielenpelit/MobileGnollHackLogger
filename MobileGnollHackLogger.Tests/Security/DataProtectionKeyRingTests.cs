@@ -13,7 +13,8 @@ namespace MobileGnollHackLogger.Tests.Security;
 /// <summary>
 /// The website's Data Protection key ring: persisted to <c>PrivacySettings:DataProtectionKeysPath</c> under the
 /// application name <c>GnollHackAccount</c>, so a restart keeps every sign-in, antiforgery and TempData cookie and
-/// every emailed token readable, and a missing setting in Staging or Production is logged at Error.
+/// every emailed token readable, and a missing setting in Staging or Production is logged at Error, as is a configured
+/// folder that holds no keys at startup.
 /// </summary>
 public sealed class DataProtectionKeyRingTests : IDisposable
 {
@@ -60,6 +61,9 @@ public sealed class DataProtectionKeyRingTests : IDisposable
 
         public bool LoggedMissingKeysPathError() =>
             LevelLogs.Entries.Any(e => e.Level == LogLevel.Error && e.Message.Contains(SettingName, StringComparison.Ordinal));
+
+        public bool LoggedKeyRingFolderError() =>
+            LevelLogs.Entries.Any(e => e.Level == LogLevel.Error && e.Message.Contains("Data Protection key ring folder", StringComparison.Ordinal));
     }
 
     /// <summary>Records every host log message with its level.</summary>
@@ -173,6 +177,75 @@ public sealed class DataProtectionKeyRingTests : IDisposable
         using var client = factory.CreateClient();
 
         Assert.False(factory.LoggedMissingKeysPathError());
+    }
+
+    [Theory]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void EmptyKeyRingFolder_LogsAnError(string environment)
+    {
+        using var factory = new KeyRingFactory(KeyFolder("empty-" + environment), environment);
+        using var client = factory.CreateClient();
+
+        Assert.True(factory.LoggedKeyRingFolderError());
+    }
+
+    [Fact]
+    public void KeyRingFolderWithKeys_LogsNoSuchError()
+    {
+        string folder = KeyFolder("with-keys");
+        using (var hostA = new KeyRingFactory(folder))
+        {
+            Protector(hostA).Protect("signed in");
+        }
+
+        using var hostB = new KeyRingFactory(folder, "Production");
+        using var client = hostB.CreateClient();
+
+        Assert.False(hostB.LoggedKeyRingFolderError());
+    }
+
+    [Fact]
+    public void EmptyKeyRingFolder_InTesting_LogsNoSuchError()
+    {
+        using var factory = new KeyRingFactory(KeyFolder("empty-testing"));
+        using var client = factory.CreateClient();
+
+        Assert.False(factory.LoggedKeyRingFolderError());
+    }
+
+    /// <summary>Sentry ACCOUNT-7: an antiforgery cookie from a lost key ring is discarded and replaced on a GET.</summary>
+    [Fact]
+    public async Task LoginPage_WithAntiforgeryCookieFromAnotherKeyRing_Returns200AndIssuesNewCookie()
+    {
+        string staleCookie;
+        using (var hostA = new KeyRingFactory(KeyFolder("ring-a")))
+        {
+            using var clientA = hostA.CreateBrowserClient(BrowserSession.NextIp(0x71));
+            var first = await clientA.GetAsync("/Identity/Account/Login", Ct);
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            staleCookie = AntiforgeryCookie(first);
+        }
+
+        using var hostB = new KeyRingFactory(KeyFolder("ring-b"));
+        using var clientB = hostB.CreateDefaultClient(new Uri("https://localhost"), new RemoteIpHandler(BrowserSession.NextIp(0x71)));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/Identity/Account/Login");
+        request.Headers.Add("Cookie", staleCookie);
+
+        var response = await clientB.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        string newCookie = AntiforgeryCookie(response);
+        Assert.Equal(staleCookie.Split('=')[0], newCookie.Split('=')[0]);
+        Assert.NotEqual(staleCookie, newCookie);
+    }
+
+    /// <summary>The <c>name=value</c> part of the response's antiforgery <c>Set-Cookie</c>.</summary>
+    private static string AntiforgeryCookie(HttpResponseMessage response)
+    {
+        var setCookies = response.Headers.TryGetValues("Set-Cookie", out var values) ? values : Enumerable.Empty<string>();
+        string cookie = Assert.Single(setCookies, c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
+        return cookie.Split(';')[0];
     }
 
     public void Dispose()

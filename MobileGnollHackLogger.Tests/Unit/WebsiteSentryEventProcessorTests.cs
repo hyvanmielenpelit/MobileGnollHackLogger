@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
 using MobileGnollHackLogger.Areas.API;
 using MobileGnollHackLogger.Monitoring;
@@ -328,6 +330,43 @@ public class WebsiteSentryEventProcessorTests
         Assert.Same(@event, processor.Process(@event));
     }
 
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("inner")]
+    public void Process_AntiforgeryDecryptFailureLog_DropsEvent(string shape)
+    {
+        Exception exception = shape == "direct"
+            ? AntiforgeryDecryptFailure()
+            : new InvalidOperationException("Generating antiforgery tokens failed.", AntiforgeryDecryptFailure());
+        var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
+
+        Assert.Null(processor.Process(new SentryEvent(exception) { Logger = AntiforgeryLogger }));
+    }
+
+    [Fact]
+    public void Process_AntiforgeryValidationException_FromOtherLogger_KeepsEvent()
+    {
+        var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
+        var @event = new SentryEvent(AntiforgeryDecryptFailure())
+        {
+            Logger = "Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware"
+        };
+
+        Assert.Same(@event, processor.Process(@event));
+    }
+
+    [Fact]
+    public void Process_OtherException_FromAntiforgeryLogger_KeepsEvent()
+    {
+        var processor = new WebsiteSentryEventProcessor(Accessor(aborted: false));
+        var @event = new SentryEvent(new InvalidOperationException("A genuine failure."))
+        {
+            Logger = AntiforgeryLogger
+        };
+
+        Assert.Same(@event, processor.Process(@event));
+    }
+
     [Fact]
     public void Process_KeptEvent_ScrubsHeadersCookiesQueryUserAndTags()
     {
@@ -407,6 +446,12 @@ public class WebsiteSentryEventProcessorTests
 
     private static IEnumerable<KeyValuePair<string, object>> Parameters(params (string Name, object Value)[] parameters) =>
         parameters.Select(p => new KeyValuePair<string, object>(p.Name, p.Value)).ToList();
+
+    private const string AntiforgeryLogger = "Microsoft.AspNetCore.Antiforgery.DefaultAntiforgery";
+
+    private static AntiforgeryValidationException AntiforgeryDecryptFailure() =>
+        new("The antiforgery token could not be decrypted.",
+            new CryptographicException("The key {00000000-0000-0000-0000-000000000000} was not found in the key ring."));
 
     private static Exception AbortException(string kind) => kind switch
     {
