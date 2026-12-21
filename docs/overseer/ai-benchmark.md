@@ -7143,6 +7143,11 @@ a `text` block to the trailing user message that holds the tool results, so role
 (else a new user message); Google adds a `text` part to the trailing user content holding the function
 responses (else a new user content); OpenAI Responses adds a `user` input item (`input_text`).
 
+How the tools are switched off on that call depends on the provider. OpenAI and Google requests carry no
+tools. From harness 68 an Anthropic request repeats the turn's tool list unchanged and adds
+`tool_choice: {"type": "none"}`, because removing the list would invalidate the thinking blocks the turn
+replays (§ *Harness Version 68 Updates*). A call the model makes anyway is refused on every provider.
+
 #### The macro-definition note (B6)
 
 `BenchmarkCitationLivenessCheck` writes *"cited line … is only the definition of macro <NAME>"* only when
@@ -8452,6 +8457,39 @@ No migration. `HarnessImpactLedger` classifies 67 as `CandidateAccounting` alone
 - **Cache creation `n/a`.** The run report and the run detail dialog print `n/a *(not reported by this provider)*`
   for an OpenAI run with cache reads and no cache creation only when the run is stamped before 67; from 67 a zero is
   a recorded zero. This supersedes the statement in the Harness Version 6 notes that OpenAI reports cache reads only.
+
+### Harness Version 68 Updates
+
+Append-only Anthropic requests (2026-12-21). `HarnessVersion` moves to **"68"**; `ScoringMethodVersion` stays **14**.
+No migration. `HarnessImpactLedger` classifies 68 as `CandidateInput | Grading`: a Claude candidate is sent different
+requests, and so is a Claude claim verifier. `ToolGuidesSha256` and `CandidateSystemPromptSha256` do not move. OpenAI
+and Google requests are the same as under 67.
+
+A Claude thinking block is signed together with everything before it: the system prompt, the tools and every earlier
+message. Newer Claude models answer a replayed block whose prefix has changed with a 400
+(`https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks`), so every request of a turn
+now extends the one before it. `IAiProvider.RequiresAppendOnlyHistory` states the requirement, and only
+`AnthropicProvider` sets it, for every Claude model.
+
+- **The turn has one tool list.** The first request's list is repeated in every later request, also when the
+  configuration or the client connection changes in the middle of the turn. The forced final call and the recovery
+  call add `tool_choice: {"type": "none"}`; up to harness 67 they carried no tools.
+- **An earlier `refresh_snapshot` result stays in the history.** The other providers still replace it with a marker
+  when a second result of at least `PromptCacheSettings:SupersessionMinChars` characters arrives. The Production
+  tool list of a run has no client tools, so this changes the chat, not a run.
+- **Every block of a response is replayed as it arrived**, in order: server tool calls, their results, and the
+  citations of a text block included. Up to harness 67 these were dropped, so after a web search beside another tool
+  the model answered without the search results. Web search is off in GnollBench, so this too changes only the chat.
+- **A response that cannot be replayed exactly is rebuilt** from its answer text and tool calls, without its thinking.
+  That is a response with a web search still pending beside one of Overseer's tools, a `fallback` block, an unsigned
+  thinking block, tool input that is not valid JSON, or a delta the parser does not know. The debug log names the
+  cause. Up to harness 67 the rebuilt text also held the response's thinking.
+
+**Comparability.** Chat Consistency treats native quality as not comparable across 67 and 68, also for a run whose claim
+verifier is not a Claude model, because the ledger classifies versions, not runs. For a Claude candidate the difference
+is confined to answers that reached a forced final or recovery call, or in which a response had to be rebuilt.
+A Claude answer that failed there with a 400 under
+an earlier harness is a provider failure of that run, not a wrong answer.
 
 ---
 

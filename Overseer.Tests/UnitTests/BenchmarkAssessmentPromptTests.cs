@@ -224,12 +224,12 @@ public class BenchmarkAssessmentPromptTests
     }
 
     [Fact]
-    public void HarnessVersion_IsSixtySeven()
+    public void HarnessVersion_IsSixtyEight()
     {
-        // Harness 67: OpenAI cache-write tokens are read from usage and costed at the cache-write
-        // rate, and written tokens on a card with no write rate are costed at the input rate.
-        // Candidate and grader accounting only; nothing any model is sent changed.
-        Assert.Equal("67", BenchmarkAssessmentPrompt.HarnessVersion);
+        // Harness 68: every Anthropic request of a turn extends the one before it. Tools stay declared
+        // with tool_choice "none" on a final call, the earlier snapshot result is kept, and every block
+        // of a response is replayed. OpenAI and Google requests are the same as under 67.
+        Assert.Equal("68", BenchmarkAssessmentPrompt.HarnessVersion);
     }
 
     private static readonly IReadOnlyList<string> ConfiguredCandidateTools = new[]

@@ -429,4 +429,169 @@ public class AnthropicProviderTests
         Assert.True(board > prompt.FullPrompt.Length - 1, "The board must follow the grading instructions.");
         Assert.DoesNotContain("GAME CONTEXT BOARD", JsonSerializer.Serialize(body["messages"]));
     }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void BuildChatRequestBody_SendsToolChoiceNone_OnlyForDeclaredToolsWithCallsDisabled(bool hasTools, bool callsDisabled, bool expected)
+    {
+        var provider = new AnthropicProvider(CreateConfig());
+        var tools = new ToolsForRequest();
+        if (hasTools)
+        {
+            tools.FunctionDeclarations.Add(provider.BuildFunctionDeclaration("wiki_search", "Searches the wiki.", new { type = "object" }));
+        }
+
+        var body = provider.BuildChatRequestBody(
+            "claude-opus-5-6", new List<object> { provider.FormatMessage("user", "Hello", null) }, 1024, null,
+            callsDisabled ? tools.WithCallsDisabled() : tools);
+
+        Assert.Equal(hasTools, body.ContainsKey("tools"));
+        Assert.Equal(expected, body.ContainsKey("tool_choice"));
+        if (expected) Assert.Equal("{\"type\":\"none\"}", JsonSerializer.Serialize(body["tool_choice"]));
+    }
+
+    [Fact]
+    public void WithCallsDisabled_KeepsTheDeclarationsAndRefusesEveryCall()
+    {
+        var tools = new ToolsForRequest
+        {
+            ProviderTools = new List<object> { new { type = "web_search" } },
+            FunctionDeclarations = new List<object> { new { name = "wiki_search" } },
+            DeclaredToolNames = new HashSet<string> { "wiki_search" }
+        };
+
+        var disabled = tools.WithCallsDisabled();
+
+        Assert.Same(tools.ProviderTools, disabled.ProviderTools);
+        Assert.Same(tools.FunctionDeclarations, disabled.FunctionDeclarations);
+        Assert.True(disabled.CallsDisabled);
+        Assert.False(tools.CallsDisabled);
+        Assert.False(Overseer.Services.Agents.AgentLoopRunner.IsDeclared(disabled, "wiki_search"));
+        Assert.True(Overseer.Services.Agents.AgentLoopRunner.IsDeclared(tools, "wiki_search"));
+    }
+
+    /// <summary>Parses a stream of one block per entry: its start block, then its deltas.</summary>
+    private static async Task<List<ChatEvent>> ParseBlocksAsync(params string[][] blocks)
+    {
+        var sse = new System.Text.StringBuilder();
+        for (int i = 0; i < blocks.Length; i++)
+        {
+            sse.Append($"data: {{\"type\":\"content_block_start\",\"index\":{i},\"content_block\":{blocks[i][0]}}}\n\n");
+            foreach (var delta in blocks[i].Skip(1))
+            {
+                sse.Append($"data: {{\"type\":\"content_block_delta\",\"index\":{i},\"delta\":{delta}}}\n\n");
+            }
+            sse.Append($"data: {{\"type\":\"content_block_stop\",\"index\":{i}}}\n\n");
+        }
+
+        using var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(sse.ToString(), System.Text.Encoding.UTF8, "text/event-stream")
+        };
+        var events = new List<ChatEvent>();
+        await foreach (var evt in new AnthropicProvider(CreateConfig()).ParseStreamAsync(response, showDebugLog: false, CancellationToken.None))
+        {
+            events.Add(evt);
+        }
+        return events;
+    }
+
+    private static List<string> HistoryItems(List<ChatEvent> events) =>
+        events.Where(e => e.Type == "provider_history_item").Select(e => e.Data).ToList();
+
+    private static bool IsDiscarded(List<ChatEvent> events) => events.Any(e => e.Type == "provider_history_discard");
+
+    [Fact]
+    public async Task ParseStreamAsync_ReplaysThinkingBlocks_WithEmptyTextAndRedactedOnes()
+    {
+        const string redacted = """{"type":"redacted_thinking","data":"enc_data"}""";
+
+        var events = await ParseBlocksAsync(
+            new[] { """{"type":"thinking","thinking":"","signature":""}""", """{"type":"thinking_delta","thinking":""}""", """{"type":"signature_delta","signature":"sig_1"}""" },
+            new[] { redacted, """{"type":"thinking_delta","thinking":""}""" });
+
+        Assert.Equal(new[] { """{"type":"thinking","thinking":"","signature":"sig_1"}""", redacted }, HistoryItems(events));
+        Assert.False(IsDiscarded(events));
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_ReplaysText_WithItsCitationsOnlyWhenThereAreAny()
+    {
+        const string citation1 = """{"type":"web_search_result_location","url":"https://example.test/1","encrypted_index":"idx_1"}""";
+        const string citation2 = """{"type":"web_search_result_location","url":"https://example.test/2","encrypted_index":"idx_2"}""";
+
+        var events = await ParseBlocksAsync(
+            new[] { """{"type":"text","text":""}""", """{"type":"text_delta","text":"Plain "}""", """{"type":"text_delta","text":"text."}""" },
+            new[]
+            {
+                """{"type":"text","text":""}""",
+                """{"type":"text_delta","text":"Cited."}""",
+                $"{{\"type\":\"citations_delta\",\"citation\":{citation1}}}",
+                $"{{\"type\":\"citations_delta\",\"citation\":{citation2}}}"
+            });
+
+        Assert.Equal(
+            new[] { """{"type":"text","text":"Plain text."}""", $"{{\"type\":\"text\",\"text\":\"Cited.\",\"citations\":[{citation1},{citation2}]}}" },
+            HistoryItems(events));
+        Assert.Equal("Plain text.Cited.", string.Concat(events.Where(e => e.Type == "chunk").Select(e => e.Data)));
+        Assert.False(IsDiscarded(events));
+    }
+
+    [Fact]
+    public async Task ParseStreamAsync_ReplaysToolBlocks_WithTheStreamedInputAndTheirOtherFields()
+    {
+        const string serverResult = """{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","encrypted_content":"enc"}]}""";
+        const string wholeServerCall = """{"type":"server_tool_use","id":"srvtoolu_2","name":"web_search","input":{"query":"whole"},"caller":{"type":"code_execution_20260120","tool_id":"srvtoolu_0"}}""";
+        const string wholeServerResult = """{"type":"web_search_tool_result","tool_use_id":"srvtoolu_2","content":[]}""";
+
+        var events = await ParseBlocksAsync(
+            new[] { """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search"}""", """{"type":"input_json_delta","partial_json":"{\"query\":\"gnoll\"}"}""" },
+            new[] { serverResult },
+            new[] { wholeServerCall },
+            new[] { wholeServerResult },
+            new[] { """{"type":"tool_use","id":"toolu_1","name":"wiki_search","input":{},"caller":{"type":"direct"}}""", """{"type":"input_json_delta","partial_json":"{\"q\":"}""", """{"type":"input_json_delta","partial_json":"1}"}""" },
+            new[] { """{"type":"tool_use","id":"toolu_2","name":"wiki_overview","input":{}}""" });
+
+        Assert.Equal(
+            new[]
+            {
+                """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"gnoll"}}""",
+                serverResult,
+                wholeServerCall,
+                wholeServerResult,
+                """{"type":"tool_use","id":"toolu_1","name":"wiki_search","input":{"q":1},"caller":{"type":"direct"}}""",
+                """{"type":"tool_use","id":"toolu_2","name":"wiki_overview","input":{}}"""
+            },
+            HistoryItems(events));
+        Assert.False(IsDiscarded(events));
+
+        // Server tools run at Anthropic: only the client calls reach the loop.
+        var calls = events.Where(e => e.Type == "tool_call_complete").Select(e => JsonSerializer.Deserialize<JsonElement>(e.Data).GetProperty("id").GetString());
+        Assert.Equal(new[] { "toolu_1", "toolu_2" }, calls);
+    }
+
+    public static TheoryData<string, string[]> UnreplayableBlocks() => new()
+    {
+        { "server call without a result", new[] { """{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}""", """{"type":"input_json_delta","partial_json":"{}"}""" } },
+        { "delta on a block that arrives whole", new[] { """{"type":"mcp_tool_use","id":"mcptoolu_1","name":"x","input":{}}""", """{"type":"input_json_delta","partial_json":"{}"}""" } },
+        { "unknown delta", new[] { """{"type":"text","text":""}""", """{"type":"future_delta","value":"x"}""" } },
+        { "invalid input", new[] { """{"type":"tool_use","id":"toolu_bad","name":"wiki_search","input":{}}""", """{"type":"input_json_delta","partial_json":"{\"q\":"}""" } },
+        { "fallback block", new[] { """{"type":"fallback","model":"claude-opus-5-6"}""" } },
+        { "unsigned thinking", new[] { """{"type":"thinking","thinking":"Hmm."}""" } }
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreplayableBlocks))]
+    public async Task ParseStreamAsync_DiscardsTheHistoryItems_WhenABlockCannotBeReplayed(string reason, string[] block)
+    {
+        var events = await ParseBlocksAsync(
+            block,
+            new[] { """{"type":"tool_use","id":"toolu_1","name":"wiki_search","input":{}}""", """{"type":"input_json_delta","partial_json":"{}"}""" });
+
+        Assert.True(IsDiscarded(events), reason);
+        var call = Assert.Single(events, e => e.Type == "tool_call_complete");
+        Assert.Contains("toolu_1", call.Data);
+    }
 }

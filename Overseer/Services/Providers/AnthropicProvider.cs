@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
@@ -31,6 +32,12 @@ public class AnthropicProvider : IAiProvider
     public string ProviderName => "Anthropic";
 
     public IReadOnlyList<string> SupportedServiceTiers => new[] { "auto", "standard_only" };
+
+    /// <summary>
+    /// A replayed thinking block is valid only while the system prompt, the tools and every earlier
+    /// message are what they were when the model produced it; newer models answer a mismatch with a 400.
+    /// </summary>
+    public bool RequiresAppendOnlyHistory => true;
 
     private const string MessagesPath = "/v1/messages";
 
@@ -203,6 +210,10 @@ public class AnthropicProvider : IAiProvider
                 }
             }
             req["tools"] = toolsPayload;
+            if (requestTools.CallsDisabled)
+            {
+                req["tool_choice"] = new { type = "none" };
+            }
         }
 
         // Breakpoint 4: Conversation tail in messages, omitted for single-shot requests
@@ -270,8 +281,72 @@ public class AnthropicProvider : IAiProvider
         public string? ToolId { get; set; }
         public string? ToolName { get; set; }
         public StringBuilder ToolArgs { get; set; } = new();
-        public JsonElement? RawBlock { get; set; }
+        /// <summary>The <c>content_block</c> of the block's start event.</summary>
+        public JsonElement RawBlock { get; set; }
+        public List<JsonElement> Citations { get; } = new();
     }
+
+    /// <summary>
+    /// Whether a delta of this type is folded into the replayed block. A block with any other delta
+    /// cannot be sent back exactly.
+    /// </summary>
+    private static bool IsReplayableDelta(string blockType, string? deltaType) => (blockType, deltaType) switch
+    {
+        ("text", "text_delta" or "citations_delta") => true,
+        ("thinking", "thinking_delta" or "signature_delta") => true,
+        // Token estimates; the block's data arrives whole in its start event.
+        ("redacted_thinking", "thinking_delta") => true,
+        ("tool_use" or "server_tool_use", "input_json_delta") => true,
+        _ => false
+    };
+
+    /// <summary>The start block with its accumulated text and citations.</summary>
+    private static string BuildTextReplay(BlockInProgress block)
+    {
+        var node = JsonObject.Create(block.RawBlock)!;
+        node["text"] = block.Content.ToString();
+        if (block.Citations.Count > 0)
+        {
+            if (node["citations"] is not JsonArray citations)
+            {
+                citations = new JsonArray();
+                node["citations"] = citations;
+            }
+            foreach (var citation in block.Citations)
+            {
+                citations.Add(JsonNode.Parse(citation.GetRawText()));
+            }
+        }
+        return node.ToJsonString();
+    }
+
+    /// <summary>
+    /// The start block with its accumulated input, or null when that input is not valid JSON. A block
+    /// that streamed no input keeps the input of its start event.
+    /// </summary>
+    private static string? BuildToolReplay(BlockInProgress block)
+    {
+        var node = JsonObject.Create(block.RawBlock)!;
+        if (block.ToolArgs.Length > 0)
+        {
+            try
+            {
+                node["input"] = JsonNode.Parse(block.ToolArgs.ToString());
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+        else if (node["input"] is not JsonObject)
+        {
+            node["input"] = new JsonObject();
+        }
+        return node.ToJsonString();
+    }
+
+    private static string? GetStringProperty(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     public async IAsyncEnumerable<ChatEvent> ParseStreamAsync(
         HttpResponseMessage response,
@@ -286,7 +361,10 @@ public class AnthropicProvider : IAiProvider
         var blocksInProgress = new Dictionary<int, BlockInProgress>();
         var reasoningSanitizer = new ReasoningTextSanitizer();
         var visibleSanitizer = new ReasoningTextSanitizer();
-        bool replayUnavailable = false;
+        // Why this response cannot be sent back exactly; null while it can.
+        string? replayBlocker = null;
+        var serverToolCallIds = new HashSet<string>(StringComparer.Ordinal);
+        var serverToolResultIds = new HashSet<string>(StringComparer.Ordinal);
         int anthropicInputTokens = 0;
         int anthropicCacheCreationTokens = 0;
         int anthropicCacheReadTokens = 0;
@@ -322,7 +400,7 @@ public class AnthropicProvider : IAiProvider
                         {
                             int idx = json.TryGetProperty("index", out var idxProp) ? idxProp.GetInt32() : 0;
                             var cb = json.GetProperty("content_block");
-                            var block = new BlockInProgress();
+                            var block = new BlockInProgress { RawBlock = cb.Clone() };
                             blocksInProgress[idx] = block;
 
                             if (cb.TryGetProperty("type", out var cbType))
@@ -344,6 +422,9 @@ public class AnthropicProvider : IAiProvider
                                 {
                                     meta.FallbackModelId = fbModel.GetString();
                                 }
+
+                                // A turn holding a fallback block has a replay rule of its own.
+                                if (typeStr == "fallback") replayBlocker ??= "fallback block";
 
                                 if (typeStr == "tool_use")
                                 {
@@ -367,10 +448,6 @@ public class AnthropicProvider : IAiProvider
                                         block.Signature.Append(sProp.GetString() ?? "");
                                     }
                                 }
-                                else if (typeStr == "redacted_thinking")
-                                {
-                                    block.RawBlock = cb.Clone();
-                                }
                                 else if (typeStr == "text")
                                 {
                                     if (cb.TryGetProperty("text", out var txProp))
@@ -392,9 +469,13 @@ public class AnthropicProvider : IAiProvider
                             if (blocksInProgress.TryGetValue(idx, out var block))
                             {
                                 var delta = json.GetProperty("delta");
-                                if (delta.TryGetProperty("type", out var deltaType))
+                                var dt = GetStringProperty(delta, "type");
+                                if (!IsReplayableDelta(block.Type, dt))
                                 {
-                                    var dt = deltaType.GetString();
+                                    replayBlocker ??= $"unsupported {dt ?? "untyped"} delta on a {block.Type} block";
+                                }
+                                if (dt != null)
+                                {
                                     if (dt == "text_delta")
                                     {
                                         var text = delta.GetProperty("text").GetString() ?? "";
@@ -427,6 +508,10 @@ public class AnthropicProvider : IAiProvider
                                         meta.MarkToolCall(ts);
                                         block.ToolArgs.Append(delta.GetProperty("partial_json").GetString());
                                     }
+                                    else if (dt == "citations_delta" && delta.TryGetProperty("citation", out var citation))
+                                    {
+                                        block.Citations.Add(citation.Clone());
+                                    }
                                 }
                             }
                         }
@@ -441,39 +526,51 @@ public class AnthropicProvider : IAiProvider
                                     var sig = block.Signature.ToString();
                                     if (string.IsNullOrEmpty(sig))
                                     {
-                                        replayUnavailable = true;
+                                        replayBlocker ??= "thinking block without signature";
                                         if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type=thinking, signature=absent" };
                                     }
                                     else
                                     {
                                         var thoughtObj = new { type = "thinking", thinking = block.Content.ToString(), signature = sig };
                                         var rawJson = JsonSerializer.Serialize(thoughtObj);
-                                        if (!replayUnavailable) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
+                                        if (replayBlocker == null) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
                                         if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type=thinking, signature=present ({sig.Length} chars)" };
                                     }
                                 }
-                                else if (block.Type == "redacted_thinking")
-                                {
-                                    var rawJson = block.RawBlock.HasValue ? block.RawBlock.Value.GetRawText() : JsonSerializer.Serialize(new { type = "redacted_thinking", data = "" });
-                                    if (!replayUnavailable) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
-                                    if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type=redacted_thinking" };
-                                }
                                 else if (block.Type == "text")
                                 {
-                                    var textObj = new { type = "text", text = block.Content.ToString() };
-                                    var rawJson = JsonSerializer.Serialize(textObj);
-                                    if (!replayUnavailable) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
+                                    var rawJson = BuildTextReplay(block);
+                                    if (replayBlocker == null) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
                                     if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type=text ({block.Content.Length} chars)" };
                                 }
-                                else if (block.Type == "tool_use")
+                                else if (block.Type == "tool_use" || block.Type == "server_tool_use")
                                 {
-                                    var toolObj = new { type = "tool_use", id = block.ToolId, name = block.ToolName, input = JsonSerializer.Deserialize<JsonElement>(block.ToolArgs.Length == 0 ? "{}" : block.ToolArgs.ToString()) };
-                                    var rawJson = JsonSerializer.Serialize(toolObj);
-                                    if (!replayUnavailable) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
+                                    var blockId = GetStringProperty(block.RawBlock, "id") ?? "";
+                                    if (block.Type == "server_tool_use") serverToolCallIds.Add(blockId);
 
-                                    var callObj = new { id = block.ToolId, name = block.ToolName, arguments = block.ToolArgs.ToString() };
-                                    toolCallEvt = new ChatEvent { Type = "tool_call_complete", Data = JsonSerializer.Serialize(callObj) };
-                                    if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type=tool_use, id={block.ToolId}" };
+                                    var rawJson = BuildToolReplay(block);
+                                    if (rawJson == null)
+                                    {
+                                        // The call is not run either: it has no usable arguments.
+                                        replayBlocker ??= $"{block.Type} input is not valid JSON";
+                                    }
+                                    else
+                                    {
+                                        if (replayBlocker == null) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = rawJson });
+                                        if (block.Type == "tool_use")
+                                        {
+                                            var callObj = new { id = block.ToolId, name = block.ToolName, arguments = block.ToolArgs.ToString() };
+                                            toolCallEvt = new ChatEvent { Type = "tool_call_complete", Data = JsonSerializer.Serialize(callObj) };
+                                        }
+                                        if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type={block.Type}, id={blockId}" };
+                                    }
+                                }
+                                else
+                                {
+                                    // redacted_thinking, server tool results and any other block that arrives whole.
+                                    if (GetStringProperty(block.RawBlock, "tool_use_id") is { } resultFor) serverToolResultIds.Add(resultFor);
+                                    if (replayBlocker == null) providerItemEvts.Add(new ChatEvent { Type = "provider_history_item", Data = block.RawBlock.GetRawText() });
+                                    if (showDebugLog) debugEvt = new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] history item: type={block.Type}" };
                                 }
                             }
                         }
@@ -601,9 +698,16 @@ public class AnthropicProvider : IAiProvider
         var vTail = visibleSanitizer.Flush();
         if (!string.IsNullOrEmpty(vTail)) yield return new ChatEvent { Type = "chunk", Data = vTail };
 
-        if (replayUnavailable)
+        // A server tool called together with one of ours has not run yet. Continuing it takes a user message
+        // of tool results alone, which the forced final instruction would break.
+        if (!serverToolCallIds.IsSubsetOf(serverToolResultIds))
         {
-            if (showDebugLog) yield return new ChatEvent { Type = "debug", Data = "[Main Chat - Anthropic] turn not replayable (thinking block without signature) — using reconstruction" };
+            replayBlocker ??= "server tool call without a result";
+        }
+
+        if (replayBlocker != null)
+        {
+            if (showDebugLog) yield return new ChatEvent { Type = "debug", Data = $"[Main Chat - Anthropic] turn not replayable ({replayBlocker}) — using reconstruction" };
             yield return new ChatEvent { Type = "provider_history_discard", Data = "" };
         }
 
@@ -697,7 +801,7 @@ public class AnthropicProvider : IAiProvider
         }
 
         var contentBlocks = new List<object>();
-        if (!string.IsNullOrEmpty(iterationText))
+        if (!string.IsNullOrWhiteSpace(iterationText))
         {
             contentBlocks.Add(new { type = "text", text = iterationText });
         }

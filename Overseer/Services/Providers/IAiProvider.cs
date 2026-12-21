@@ -13,6 +13,12 @@ public interface IAiProvider
 
     IReadOnlyList<string> SupportedServiceTiers { get; }
 
+    /// <summary>
+    /// Whether each request of a turn must repeat the turn's earlier tools and messages unchanged,
+    /// with new content only at the end.
+    /// </summary>
+    bool RequiresAppendOnlyHistory => false;
+
     Dictionary<string, object> BuildChatRequestBody(
         string modelId,
         List<object> messageHistory,

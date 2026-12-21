@@ -47,7 +47,7 @@ What can end or cut a turn in `AgentLoopRunner`, what the model is told first, a
 
 | Limit | Config Key | Default | Warned Before It Hits | At the Limit | Code |
 |---|---|---|---|---|---|
-| Tool rounds | `AiPerformanceSettings:MaxToolIterations:Default` | `22` | `[Limit notice: …]` at 3 or fewer rounds left, and a last-chance notice at 1 | Forced final call: `ForcedFinalInstruction`, no tools | `research_rounds` |
+| Tool rounds | `AiPerformanceSettings:MaxToolIterations:Default` | `22` | `[Limit notice: …]` at 3 or fewer rounds left, and a last-chance notice at 1 | Forced final call: `ForcedFinalInstruction`, tool calls off | `research_rounds` |
 | Model calls, shared with sub-agents | `SubAgentSettings:MaxTotalModelCalls` | `48` | Counts toward the rounds left, `min(iterations left, model calls left)` | Forced final call | `model_calls` |
 | Time | `AiPerformanceSettings:ChatRequestTimeout:Default` | `1,800` s | At 75 % and at 90 % of the time to `TurnDeadlineUtc` | The turn's token is canceled | `time_limit` |
 | Cumulative tool output | `ToolExecutionLimits:MaxTurnResultLength` | `120,000` chars | At 80 % | Later results are cut; the stored row keeps the full text | `tool_output` (administrators only) |
@@ -66,13 +66,24 @@ Rate limits and provider failures are not warned, because the model cannot act o
 
 **Warnings (`TurnGuidance`).** At most one notice block per batch, combining whatever is due, on the **last** tool result of the batch. Each fires once per turn. The block goes into `providerResults` only: the stored row and the `tool_result` event hold `outcome.Content`, so the user never sees it, later turns do not replay it, and the cached prompt prefix is not disturbed. It does not count against the output ceilings. The `[Tool budget: …]` note keeps its existing once-per-iteration path, and says "in this chat" when there is no budget scope, with a sub-agent's real total.
 
-**Recovery for an unfinished answer.** After a tool-free iteration, under `ApplyTurnGuidance`, when the turn has used tools, no error event occurred, the token is not canceled, `toolIterations < maxToolIterations`, no forced final instruction was sent and the model-call budget has room, one of three triggers earns **one** more call with tools off and `ForcedFinalInstruction`:
+**Recovery for an unfinished answer.** After a tool-free iteration, under `ApplyTurnGuidance`, when the turn has used tools, no error event occurred, the token is not canceled, `toolIterations < maxToolIterations`, no forced final instruction was sent and the model-call budget has room, one of three triggers earns **one** more call with tool calls off and `ForcedFinalInstruction`:
 
 - the stream closed early: the provider reported `call_meta` without a completion marker (every production provider reports it), which with `ReportTurnLimits` also records `connection_lost`;
 - the iteration has no visible text;
 - the last OpenAI message phase is `commentary` (`assistant_phase`, an internal event the runner consumes).
 
 The iteration's visible text moves into a thought and joins the history through `IAiProvider.AppendAssistantTextToHistory`, not `AppendAssistantToolCallsToHistory`, whose empty tool list Anthropic and Gemini reject. With empty text and no items that method appends nothing, and a reasoning-only OpenAI item list is not replayed. If the recovery call answers, a `connection_lost` hit is marked `Recovered`: it still writes an event row, and the user sees no notice for it. If the final text is still empty, or the turn ends on `commentary` after tools, `EndedWithoutFinalAnswer` is set and a chat turn records `no_final_answer`. `TerminationReason` keeps its four values, and a recovered turn stays `completed`.
+
+**Switching tool calls off, per provider.** A forced final or recovery call to OpenAI or Google carries no tools. A provider whose `IAiProvider.RequiresAppendOnlyHistory` is true (Anthropic) gets the turn's tool list unchanged through `ToolsForRequest.WithCallsDisabled()`, sent with `tool_choice: {"type": "none"}`. Either way `DeclaredToolNames` is empty on that call, so `AgentLoopRunner.IsDeclared` refuses a call the model makes anyway.
+
+**The append-only rule.** For such a provider, every request of a turn must repeat the earlier `system`, `tools` and messages exactly and add content only at the end. A Claude thinking block is signed together with what came before it, and newer models answer a mismatch with a 400. So in the loop:
+
+- the turn's first tool list is reused, never rebuilt from live state;
+- never rewrite, shorten or remove a message already sent; `TryRewriteToolResult` is not called, and an earlier `refresh_snapshot` result stays;
+- put a new notice in the batch's tool results before they are sent, or in `AppendUserTextToHistory` at the end;
+- `AnthropicProvider.ParseStreamAsync` replays every response block in order. A response it cannot replay exactly raises `provider_history_discard` and is rebuilt from its answer text and tool calls, with **all** of its thinking left out: leaving out some of it is an error, leaving out all of it is not. A new block or delta type belongs in `IsReplayableDelta` only when the replay really reproduces it.
+
+`AnthropicAppendOnlyLoopTests` compares each pair of consecutive requests; extend it with any new way the loop touches the history.
 
 **Provider errors under `ReportTurnLimits`.** Every `error` event from the provider path becomes a hit, without being appended to `Content` or yielded; `CaptureStreamError` and `CaptureErrorResponse` read it first, so the attempt ledger's evidence is unchanged. An `error` carrying an `ErrorCode` (`model_unavailable`) stays, because its text is safe and the composer notice reads it. No event carries `Detail`. The sanitizing sits here, never in the providers, because GnollBench parses the same error text for its answer status. Text and audiences: `ChatTurnNoticeCatalog`, `ChatTurnNoticeDisclosure`, `docs/overseer/chat-response-telemetry.md` § 6.
 
@@ -143,3 +154,6 @@ When writing or modifying unit tests for tool execution, follow the existing tes
 
 ### 6. `AgentLoopRunnerTurnLimitTests.cs`, `AgentLoopRunnerTurnGuidanceTests.cs`, `ChatProviderErrorSanitizingTests.cs`
 - Fake-provider tests over `TurnLimitTestHarness`: one hit per limit, the notice schedule, recovery, and a marker string in a provider body that reaches only a live administrator's facts. With the flags off, the events stay byte-identical.
+
+### 7. `AnthropicAppendOnlyLoopTests.cs`
+- The loop with the real `AnthropicProvider` over scripted streams with signed thinking blocks: every request extends the one before it (§ 2a).

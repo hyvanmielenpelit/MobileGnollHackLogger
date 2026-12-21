@@ -874,8 +874,14 @@ public static class BenchmarkAssessmentPrompt
     ///     input rate; written tokens on a card with no write rate are costed at the input rate, where they
     ///     cost nothing. Candidate and grader accounting only: nothing any model is sent changed.
     ///     ScoringMethodVersion stays 14; ToolGuidesSha256 and CandidateSystemPromptSha256 do not move.
+    /// v68: every Anthropic request of a turn extends the one before it. The tool list of the turn's first
+    ///     request is repeated, and a forced final or recovery call sends it with tool_choice "none" where it
+    ///     carried no tools; an earlier refresh_snapshot result is kept where a marker replaced it; and every
+    ///     block of a response is replayed, server tool calls, their results and citations included. It
+    ///     reaches a Claude candidate and a Claude claim verifier; OpenAI and Google requests do not change.
+    ///     ScoringMethodVersion stays 14; ToolGuidesSha256 and CandidateSystemPromptSha256 do not move.
     /// </summary>
-    public const string HarnessVersion = "67";
+    public const string HarnessVersion = "68";
 
     /// <summary>
     /// The complete per-question assessor prompt in the order a grader reads it:

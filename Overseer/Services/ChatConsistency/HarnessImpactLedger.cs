@@ -336,6 +336,8 @@ public static class HarnessImpactLedger
                 "get_function_definition and search_definitions skip a prototype whose parameter list spans lines, so 103 GnollHack functions return their own body instead of the next function's, and the source_code_search pointer skips one too; the report_feedback guide asks for English reports and a symptom in a tool_problem subject, so the tool guides hash moves."),
             new("67", CA,
                 "OpenAI cache-write tokens are read from usage and costed at the cache-write rate; written tokens on a card with no write rate are costed at the input rate; nothing any model is sent changed."),
+            new("68", CI | G,
+                "Anthropic requests of a turn are append-only: tools stay declared with tool_choice none on a final call, the earlier snapshot is kept, and every response block is replayed. Claude candidates and a Claude claim verifier only."),
         };
 
         return table.OrderBy(e => e.Number).ToList();

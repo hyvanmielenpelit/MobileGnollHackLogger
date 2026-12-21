@@ -24,6 +24,21 @@ namespace Overseer.Services.Tools
         /// Null means the declarations are not tracked, and no call is refused for being undeclared.
         /// </summary>
         public HashSet<string>? DeclaredToolNames { get; set; }
+
+        /// <summary>The tools are declared, but the model may not call them.</summary>
+        public bool CallsDisabled { get; private init; }
+
+        /// <summary>
+        /// The same declarations with calls disabled. <see cref="DeclaredToolNames"/> is empty, so a call
+        /// the model makes anyway is refused.
+        /// </summary>
+        public ToolsForRequest WithCallsDisabled() => new()
+        {
+            ProviderTools = ProviderTools,
+            FunctionDeclarations = FunctionDeclarations,
+            DeclaredToolNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            CallsDisabled = true
+        };
     }
 
     public class ToolRegistry

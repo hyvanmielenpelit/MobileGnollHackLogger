@@ -208,6 +208,38 @@
       "cacheWritePerMillion": 10.00,
       "asOf": "2026-11-09"
     }
+  },
+  {
+    "prefixes": ["claude-opus-5-6"],
+    "displayName": "Claude Opus 5.6",
+    "releaseDate": "2026-12-21",
+    "thinkingLevels": ["low", "medium", "high", "xhigh", "max"],
+    "reasoningSummaries": ["summarized", "omitted"],
+    "contextWindowSize": 1000000,
+    "maxOutputTokens": 128000,
+    "pricing": {
+      "inputPerMillion": 4.00,
+      "outputPerMillion": 20.00,
+      "cachedInputPerMillion": 0.20,
+      "cacheWritePerMillion": 5.00,
+      "asOf": "2026-12-21"
+    }
+  },
+  {
+    "prefixes": ["claude-sonnet-5-6"],
+    "displayName": "Claude Sonnet 5.6",
+    "releaseDate": "2026-12-21",
+    "thinkingLevels": ["low", "medium", "high", "xhigh", "max"],
+    "reasoningSummaries": ["summarized", "omitted"],
+    "contextWindowSize": 1000000,
+    "maxOutputTokens": 128000,
+    "pricing": {
+      "inputPerMillion": 2.00,
+      "outputPerMillion": 10.00,
+      "cachedInputPerMillion": 0.10,
+      "cacheWritePerMillion": 2.50,
+      "asOf": "2026-12-21"
+    }
   }
 ]
 

@@ -189,6 +189,7 @@ public class AgentLoopRunner
         bool applyTurnGuidance = request.ApplyTurnGuidance;
         bool reportTurnLimits = request.ReportTurnLimits;
         bool recoveryPending = false;
+        bool toolCallsOff = false;
         bool anyErrorEvent = false;
         string? lastIterationVisibleText = null;
         var guidanceState = new TurnGuidanceState();
@@ -219,6 +220,7 @@ public class AgentLoopRunner
                         Data = $"{mainPrefix}] Budget limit reached ({budget.TotalModelCalls}/{budget.MaxTotalModelCalls} model calls). Forcing final response."
                     };
                 }
+                toolCallsOff = true;
                 enableToolUse = false;
                 enableWebSearch = false;
                 enableClientTools = false;
@@ -236,6 +238,7 @@ public class AgentLoopRunner
                 {
                     yield return new ChatEvent { Type = "tool_error", Data = "Tool call limit reached. Forcing final response." };
                 }
+                toolCallsOff = true;
                 enableToolUse = false;
                 enableWebSearch = false;
                 enableClientTools = false;
@@ -257,18 +260,29 @@ public class AgentLoopRunner
             bool iterationHadError = false;
             bool sawCallMeta = false;
             StringBuilder iterationText = new();
+            StringBuilder iterationAnswerText = new();
             bool lastEventWasToolCall = false;
 
-            var requestTools = _toolRegistry.BuildToolsForRequest(
-                aiProvider,
-                execContext,
-                enableWebSearch,
-                enableToolUse,
-                enableClientTools,
-                enableGameActions,
-                request.ModelId,
-                request.AllowedToolNames,
-                request.EnableFeedbackTool);
+            // An append-only provider gets the turn's first tool list in every request; its final call only
+            // disables calling them.
+            ToolsForRequest requestTools;
+            if (aiProvider.RequiresAppendOnlyHistory && lastRequestTools is { HasTools: true })
+            {
+                requestTools = toolCallsOff ? lastRequestTools.WithCallsDisabled() : lastRequestTools;
+            }
+            else
+            {
+                requestTools = _toolRegistry.BuildToolsForRequest(
+                    aiProvider,
+                    execContext,
+                    enableWebSearch,
+                    enableToolUse,
+                    enableClientTools,
+                    enableGameActions,
+                    request.ModelId,
+                    request.AllowedToolNames,
+                    request.EnableFeedbackTool);
+            }
             lastRequestTools = requestTools;
 
             var currentIterationToolCalls = new List<JsonElement>();
@@ -491,6 +505,7 @@ public class AgentLoopRunner
 
                         thoughtWriter.HandleChunk(sbFullResponse, evt.Data, needsSpacer);
                         iterationText.Append(evt.Data);
+                        iterationAnswerText.Append(evt.Data);
                     }
 
                     if (evt.Type == "error")
@@ -584,6 +599,7 @@ public class AgentLoopRunner
                     aiProvider.AppendAssistantTextToHistory(messageHistory, iterationVisibleText, currentIterationProviderItems);
                     aiProvider.AppendUserTextToHistory(messageHistory, ForcedFinalInstruction);
                     forcedFinalInstructionAppended = true;
+                    toolCallsOff = true;
                     enableToolUse = false;
                     enableWebSearch = false;
                     enableClientTools = false;
@@ -600,7 +616,10 @@ public class AgentLoopRunner
                 lastIterationVisibleText = null;
                 thoughtWriter.WrapPreToolVisibleText(sbFullResponse);
 
-                aiProvider.AppendAssistantToolCallsToHistory(messageHistory, iterationText.ToString(), currentIterationToolCalls, currentIterationProviderItems);
+                // The text is used only when the response cannot be replayed item by item. An append-only
+                // provider then leaves that response's thinking out instead of sending it as answer text.
+                string reconstructionText = (aiProvider.RequiresAppendOnlyHistory ? iterationAnswerText : iterationText).ToString();
+                aiProvider.AppendAssistantToolCallsToHistory(messageHistory, reconstructionText, currentIterationToolCalls, currentIterationProviderItems);
 
                 var streamBaseIndex = streamToolCalls.Count;
                 var batchItems = new List<ToolBatchItem>(currentIterationToolCalls.Count);
@@ -762,10 +781,11 @@ public class AgentLoopRunner
                         }
                     }
 
-                    // Snapshot supersession (Phase 4.1)
+                    // Snapshot supersession (Phase 4.1); an append-only provider keeps the earlier snapshot.
                     if (outcome.ToolName == "refresh_snapshot" && outcome.Success)
                     {
-                        if (priorSnapshotToolCallId != null && !hasSupersededSnapshot && finalContent.Length >= supersessionMinChars)
+                        if (priorSnapshotToolCallId != null && !hasSupersededSnapshot && finalContent.Length >= supersessionMinChars
+                            && !aiProvider.RequiresAppendOnlyHistory)
                         {
                             bool rewritten = aiProvider.TryRewriteToolResult(messageHistory, priorSnapshotToolCallId, "[Game state snapshot superseded by the updated snapshot below]");
                             if (rewritten)
