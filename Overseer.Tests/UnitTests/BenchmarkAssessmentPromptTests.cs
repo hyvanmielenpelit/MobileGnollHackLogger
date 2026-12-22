@@ -224,12 +224,11 @@ public class BenchmarkAssessmentPromptTests
     }
 
     [Fact]
-    public void HarnessVersion_IsSixtyEight()
+    public void HarnessVersion_IsSixtyNine()
     {
-        // Harness 68: every Anthropic request of a turn extends the one before it. Tools stay declared
-        // with tool_choice "none" on a final call, the earlier snapshot result is kept, and every block
-        // of a response is replayed. OpenAI and Google requests are the same as under 67.
-        Assert.Equal("68", BenchmarkAssessmentPrompt.HarnessVersion);
+        // Harness 69: the report_feedback guide asks the model to confirm that an earlier statement was
+        // wrong before it retracts it. The tool guides hash moves; the system prompt hash does not.
+        Assert.Equal("69", BenchmarkAssessmentPrompt.HarnessVersion);
     }
 
     private static readonly IReadOnlyList<string> ConfiguredCandidateTools = new[]

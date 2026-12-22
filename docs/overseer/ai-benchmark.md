@@ -8491,6 +8491,19 @@ is confined to answers that reached a forced final or recovery call, or in which
 A Claude answer that failed there with a 400 under
 an earlier harness is a provider failure of that run, not a wrong answer.
 
+### Harness Version 69 Updates
+
+Confirmation before a retraction (2026-12-22). `HarnessVersion` moves to **"69"**; `ScoringMethodVersion` stays **14**.
+No migration. `HarnessImpactLedger` classifies 69 as `CandidateInput`, as it does 60 and 66, which also changed this guide.
+`ToolGuidesSha256` moves with the guide; `CandidateSystemPromptSha256` does not move.
+
+The `report_feedback` guide asks the model to confirm, with a result about the exact fact, that an earlier statement was
+wrong before it calls it wrong. A statement that nothing settles is described to the user as unconfirmed and is not
+reported as an `own_mistake`.
+
+**Comparability.** Chat Consistency treats native quality as not comparable across 68 and 69, because the candidate's
+input changed. GnollBench questions are single-turn, so no effect on scores is expected.
+
 ---
 
 ## 3. Assessor Strategy

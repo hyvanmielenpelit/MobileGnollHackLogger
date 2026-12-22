@@ -28,7 +28,7 @@ user's request.
 |---|---|
 | `missing_information` | It searched for a fact the GnollHack wiki, the knowledge base or the source should contain, made at least one reasonable search, and did not find it |
 | `tool_problem` | A tool returned an error, malformed output, or a result that contradicts its own description; that tool is named first in `related_tools` |
-| `own_mistake` | Something it told the user earlier in the conversation was wrong, noticed through a user correction, a tool result or its own review (`noticed_via`) |
+| `own_mistake` | Something it told the user earlier in the conversation was wrong, noticed through a user correction, a tool result or its own review (`noticed_via`). The guide asks it to confirm the mistake with a result about that exact fact before it reports one |
 
 The categories are a fixed enum so they can be counted. The parameters, caps and result texts are in the
 `server_tool_parameter_reference` skill, § 7a. In short: `category`, `subject` and `summary` are required;

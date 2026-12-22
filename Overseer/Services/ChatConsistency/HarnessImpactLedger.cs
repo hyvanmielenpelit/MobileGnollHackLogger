@@ -338,6 +338,8 @@ public static class HarnessImpactLedger
                 "OpenAI cache-write tokens are read from usage and costed at the cache-write rate; written tokens on a card with no write rate are costed at the input rate; nothing any model is sent changed."),
             new("68", CI | G,
                 "Anthropic requests of a turn are append-only: tools stay declared with tool_choice none on a final call, the earlier snapshot is kept, and every response block is replayed. Claude candidates and a Claude claim verifier only."),
+            new("69", CI,
+                "The report_feedback guide asks for confirmation before an earlier statement is retracted, so the tool guides hash moves."),
         };
 
         return table.OrderBy(e => e.Number).ToList();

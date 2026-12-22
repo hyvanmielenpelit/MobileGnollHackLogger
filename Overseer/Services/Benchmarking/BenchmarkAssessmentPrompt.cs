@@ -880,8 +880,11 @@ public static class BenchmarkAssessmentPrompt
     ///     block of a response is replayed, server tool calls, their results and citations included. It
     ///     reaches a Claude candidate and a Claude claim verifier; OpenAI and Google requests do not change.
     ///     ScoringMethodVersion stays 14; ToolGuidesSha256 and CandidateSystemPromptSha256 do not move.
+    /// v69: the report_feedback guide asks the model to confirm that an earlier statement was wrong before it
+    ///     retracts it. ScoringMethodVersion stays 14; ToolGuidesSha256 moves with the guide;
+    ///     CandidateSystemPromptSha256 does not move.
     /// </summary>
-    public const string HarnessVersion = "68";
+    public const string HarnessVersion = "69";
 
     /// <summary>
     /// The complete per-question assessor prompt in the order a grader reads it:
