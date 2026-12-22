@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.4.12",
+    "date": "2026-12-22T13:59:58Z",
+    "summary": "A release that brings four new AI models to the chat, makes Claude models more dependable during long research, and gives more accurate cost estimates.",
+    "changes": [
+      {
+        "type": "feature",
+        "text": "Added support for four new models: Claude Opus 5.6, Claude Sonnet 5.6, GPT-6.3 Astra and Gemini Helium."
+      },
+      {
+        "type": "improvement",
+        "text": "The Overseer now checks the facts before it takes back something it told you earlier, and says so when it cannot confirm it either way, so it is less likely to withdraw an answer that was right."
+      },
+      {
+        "type": "improvement",
+        "text": "Chat cost estimates for GPT-5.6 and newer OpenAI models now include OpenAI's higher price for storing text in its cache, so the costs shown may be slightly higher than before."
+      },
+      {
+        "type": "improvement",
+        "text": "Model cards now also tell you in advance when the price of cached text is scheduled to change, as it does for the Gemini 4 models on January 12, 2027."
+      },
+      {
+        "type": "fix",
+        "text": "When a Claude model searches the web and uses another tool in the same step, it now keeps the web search results and uses them in its answer."
+      },
+      {
+        "type": "fix",
+        "text": "Newer Claude models no longer risk stopping with an error when a question reaches the research limit and the Overseer asks for a final answer."
+      }
+    ]
+  },
+  {
     "version": "1.4.11",
     "date": "2026-12-09T11:20:00Z",
     "summary": "A small technical release.",
